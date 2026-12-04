@@ -506,6 +506,7 @@ $$('.toolrow button[data-tool]').forEach(b => b.addEventListener('click', () => 
   if (t === 'imgcut') { runFxOn('cutout'); return; }
   if (t === 'imgreplace') { replaceImage(); return; }
   if (t === 'data') { openDataSheet(); return; }
+  if (t === 'copy') { copyItem(); return; }
   if (t === 'case') {
     if (!isText()) return;
     const order = ['none', 'upper', 'lower'], c = selected.getAttr('st').tcase || 'none', nx = order[(order.indexOf(c) + 1) % 3];
@@ -669,7 +670,7 @@ function drawTable(g, s) {
   const grp = new Konva.Group({ opacity: s.opacity }); g.add(grp);
   let y = 0;
   s.cells.forEach((row, r) => {
-    row.forEach((c, k) => grp.add(new Konva.Text({ x: k * cw + pad, y: y + pad, width: cw - pad * 2, text: c, fontSize: s.size, fontFamily: s.font || DATA_FONT, fontStyle: s.header && r === 0 ? 'bold' : 'normal', lineHeight: 1.2, fill: s.color, wrap: 'word', align: s.align || 'left' })));
+    row.forEach((c, k) => grp.add(new Konva.Text({ x: k * cw + pad, y: y + pad, width: cw - pad * 2, height: rh[r] - pad * 2, text: c, fontSize: s.size, fontFamily: s.font || DATA_FONT, fontStyle: s.header && r === 0 ? 'bold' : 'normal', lineHeight: 1.2, fill: s.color, wrap: 'word', align: s.align || 'left', verticalAlign: s.valign || 'top' })));
     y += rh[r];
     if (r < rows - 1) grp.add(new Konva.Rect({ x: 0, y: y - lw / 2, width: s.w, height: lw, fill: s.stroke }));
   });
@@ -705,6 +706,7 @@ function buildTableEditor() {
   $('tblRows').textContent = s.cells.length; $('tblCols').textContent = s.cells[0].length;
   $('tblSize').value = Math.round(s.size); $('tblSizeOut').textContent = Math.round(s.size);
   S.setSeg($('tblHeader'), s.header ? 'on' : 'off');
+  S.setSeg($('tblAlign'), s.align || 'left'); S.setSeg($('tblVAlign'), s.valign || 'top');
   box.style.gridTemplateColumns = `repeat(${s.cells[0].length}, minmax(70px, 1fr))`;
   box.innerHTML = '';
   s.cells.forEach((row, r) => row.forEach((c, k) => {
@@ -731,6 +733,8 @@ $('tblColDel').addEventListener('click', () => tableResize(0, -1));
 $('tblSize').addEventListener('input', () => { $('tblSizeOut').textContent = $('tblSize').value; setShape({ size: +$('tblSize').value }); });
 S.segment($('tblHeader'), v => { setShape({ header: v === 'on' }); buildTableEditor(); });
 S.segment($('tblFill'), v => setShape({ fillOn: v === 'on' }));
+S.segment($('tblAlign'), v => setShape({ align: v }));
+S.segment($('tblVAlign'), v => setShape({ valign: v }));
 function buildCheckEditor() {
   if (!isData()) return;
   const s = selected.getAttr('sh'), box = $('chkList');
@@ -1189,22 +1193,65 @@ async function replaceImage() {
   n.image(c); n.setAttrs({ width: c.width, height: c.height, offsetX: c.width / 2, offsetY: c.height / 2, scaleX: sc, scaleY: sc }); applyFrame(n);
   select(n); layer.batchDraw(); saveThumbSoon();
 }
+// ---------- Свой буфер: копирование объектов между проектами ----------
+const CLIP_MARK = 'studio-clip:';
+let clip = null;
+try { const c = S.ls.get('clip', null); if (c && c.t !== 'img') clip = c; } catch (_) {}
+async function copyItem() {
+  if (!selected) { S.toast('Сначала выберите объект'); return; }
+  const n = selected, base = { x: n.x() / fmt.w, y: n.y() / fmt.h, rotation: n.rotation(), id: Date.now().toString(36) };
+  if (isText()) clip = Object.assign(base, { t: 'text', st: clone(n.getAttr('st')), text: n.getAttr('textValue'), boxW: n.getAttr('boxW'), scale: n.scaleX() });
+  else if (isShape()) clip = Object.assign(base, { t: 'shape', sh: clone(n.getAttr('sh')) });
+  else if (n === photo) clip = Object.assign(base, { t: 'img', src: photoSrc, scale: Math.min(fmt.w * 0.8 / photoSrc.width, fmt.h * 0.8 / photoSrc.height), x: 0.5, y: 0.5, rotation: 0 });
+  else clip = Object.assign(base, { t: 'img', src: n.image(), scale: n.scaleX(), frame: n.getAttr('frame') || null });
+  if (clip.t !== 'img') { try { S.ls.set('clip', clip); } catch (_) {} } else { try { localStorage.removeItem('studio.clip'); } catch (_) {} }
+  try { if (navigator.clipboard && navigator.clipboard.writeText) await navigator.clipboard.writeText(CLIP_MARK + clip.id); } catch (_) {}
+  S.toast('Скопировано. В другом проекте нажмите «Вставить»', 2600);
+}
+function pasteClip() {
+  if (!clip) return false;
+  checkpoint();
+  const pos = { x: Math.min(0.95, clip.x) * fmt.w, y: Math.min(0.95, clip.y) * fmt.h, rotation: clip.rotation };
+  let n;
+  if (clip.t === 'text') { n = createTextItem(clone(clip.st), clip.text, Object.assign(pos, { boxW: clip.boxW })); n.scale({ x: clip.scale || 1, y: clip.scale || 1 }); n.rotation(clip.rotation || 0); renderItem(n); }
+  else if (clip.t === 'shape') n = createShapeItem(clone(clip.sh), pos);
+  else n = createImageItem(clip.src, Object.assign(pos, { scale: clip.scale, frame: clip.frame }));
+  // если вставляем в тот же слайд поверх оригинала — чуть сдвигаем
+  const twin = layer.getChildren(m => m !== n && (m.hasName('textItem') || m.hasName('imgItem') || m.hasName('shapeItem'))).find(m => Math.abs(m.x() - n.x()) < 2 && Math.abs(m.y() - n.y()) < 2);
+  if (twin) n.position({ x: n.x() + 40, y: n.y() + 40 });
+  closeSheet(); select(n); layer.batchDraw(); saveThumbSoon();
+  S.toast('Вставлено');
+  return true;
+}
 async function pasteFromClipboard() {
   try {
     if (navigator.clipboard && navigator.clipboard.read) {
       const items = await navigator.clipboard.read();
       for (const it of items) {
+        if (clip && it.types.includes('text/plain')) {
+          const txt = await (await it.getType('text/plain')).text();
+          if (txt.startsWith(CLIP_MARK)) { pasteClip(); return; }
+        }
         const type = it.types.find(t => t.startsWith('image/'));
         if (type) { await addImageBlob(await it.getType(type)); return; }
       }
     }
+    if (pasteClip()) return;
     S.toast('В буфере нет картинки. Скопируйте фото или PNG и нажмите «Вставить» ещё раз', 3200);
   } catch (e) {
+    if (pasteClip()) return;
     S.toast('Нет доступа к буферу. Разрешите вставку или выберите файл в «Фотоплёнке»', 3200);
   }
 }
+document.addEventListener('keydown', e => {
+  if (!S.$('editor').classList.contains('on') || editing) return;
+  if (/INPUT|TEXTAREA/.test((document.activeElement || {}).tagName || '')) return;
+  if ((e.ctrlKey || e.metaKey) && (e.key === 'c' || e.key === 'с') && selected) { e.preventDefault(); copyItem(); }
+});
 document.addEventListener('paste', e => {
   if (!S.$('editor').classList.contains('on') || editing) return;
+  const txt = e.clipboardData && e.clipboardData.getData('text/plain') || '';
+  if (clip && txt.startsWith(CLIP_MARK)) { e.preventDefault(); pasteClip(); return; }
   const f = [...(e.clipboardData && e.clipboardData.files || [])].find(x => x.type.startsWith('image/'));
   if (f) { e.preventDefault(); addImageBlob(f); }
 });

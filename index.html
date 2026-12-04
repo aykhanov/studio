@@ -360,6 +360,8 @@
           <span>Столбцы</span><button class="btn" id="tblColDel">−</button><b id="tblCols">3</b><button class="btn" id="tblColAdd">+</button>
         </div>
         <div class="tblGrid" id="tblGrid"></div>
+        <div class="row seg" id="tblAlign"><button data-v="left" class="on">⇤ Слева</button><button data-v="center">По центру</button><button data-v="right">Справа ⇥</button></div>
+        <div class="row seg" id="tblVAlign"><button data-v="top" class="on">⤒ Сверху</button><button data-v="middle">По середине</button><button data-v="bottom">Снизу ⤓</button></div>
         <div class="row seg" id="tblHeader"><button data-v="on" class="on">Жирная первая строка</button><button data-v="off">Обычная</button></div>
         <label class="slider"><span>Размер текста</span><input type="range" id="tblSize" min="14" max="120"><output id="tblSizeOut"></output></label>
         <div class="row swatches" data-swatch="shText"><span class="lbl">Текст</span></div>
@@ -409,6 +411,7 @@
     <button data-tool="style"><span>✨</span>Стиль</button>
     <button data-tool="align"><span>≡</span>Размер</button>
     <button data-tool="presets"><span>★</span>Пресеты</button>
+    <button data-tool="copy"><span>📋</span>В буфер</button>
     <button data-tool="lock"><span>🔓</span>Закрепить</button>
     <button data-tool="dup"><span>⧉</span>Копия</button>
     <button data-tool="del"><span>🗑</span>Удалить</button>
@@ -419,6 +422,7 @@
     <button data-tool="imgcut"><span>✂</span>Удалить фон</button>
     <button data-tool="frame"><span>▢</span>Рамка</button>
     <button data-tool="fx"><span>◌</span>Эффекты</button>
+    <button data-tool="copy"><span>📋</span>В буфер</button>
     <button data-tool="lock"><span>🔓</span>Закрепить</button>
     <button data-tool="dup"><span>⧉</span>Копия</button>
     <button data-tool="del"><span>🗑</span>Удалить</button>
@@ -427,6 +431,7 @@
   <div class="toolrow" id="shapeRow">
     <button data-tool="data" class="dataOnly"><span>✎</span>Изменить</button>
     <button data-tool="shape" class="noData"><span>●</span>Цвет</button>
+    <button data-tool="copy"><span>📋</span>В буфер</button>
     <button data-tool="lock"><span>🔓</span>Закрепить</button>
     <button data-tool="dup"><span>⧉</span>Копия</button>
     <button data-tool="del"><span>🗑</span>Удалить</button>
