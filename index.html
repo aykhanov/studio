@@ -46,12 +46,57 @@
         <label class="btn primary file">Выбрать фото<input id="photoInput" type="file" accept="image/*" hidden></label>
         <button class="btn" id="refitBtn">Вписать заново</button>
       </div>
-      <label class="slider"><span>Размытие</span><input id="blurRange" type="range" min="0" max="100" value="0"><output id="blurOut">0</output></label>
-      <label class="slider"><span>Затемнение</span><input id="darkRange" type="range" min="0" max="100" value="0"><output id="darkOut">0</output></label>
-      <div class="row seg" id="darkMode">
-        <button class="on" data-v="all">Всё фото</button>
-        <button data-v="bottom">Градиент снизу</button>
-        <button data-v="top">Градиент сверху</button>
+      <div class="row seg tabs" id="photoTabs">
+        <button data-v="all" class="on">Всё фото</button>
+        <button data-v="part">Часть фото (кисть, область)</button>
+      </div>
+      <div data-psub="all">
+        <label class="slider"><span>Размытие</span><input id="blurRange" type="range" min="0" max="100" value="0"><output id="blurOut">0</output></label>
+        <label class="slider"><span>Затемнение</span><input id="darkRange" type="range" min="0" max="100" value="0"><output id="darkOut">0</output></label>
+        <div class="row seg" id="darkMode">
+          <button class="on" data-v="all">Всё фото</button>
+          <button data-v="bottom">Градиент снизу</button>
+          <button data-v="top">Градиент сверху</button>
+        </div>
+      </div>
+      <div data-psub="part" id="lfx">
+        <div class="row seg" id="lfxTool">
+          <button data-v="move" class="on">✋ Двигать</button>
+          <button data-v="brush">🖌 Кисть</button>
+          <button data-v="area">⬚ Область</button>
+        </div>
+        <div class="row seg" id="lfxEffect">
+          <button data-v="blur" class="on">Размытие</button>
+          <button data-v="pixel">Мозаика</button>
+          <button data-v="dark">Темнее</button>
+          <button data-v="light">Светлее</button>
+        </div>
+        <label class="slider"><span>Сила эффекта</span><input id="lfxStrength" type="range" min="1" max="100" value="50"><output id="lfxStrengthOut">50</output></label>
+        <div class="when-brush">
+          <label class="slider"><span>Размер кисти</span><input id="brushSize" type="range" min="10" max="300" value="80"><output id="brushSizeOut">80</output></label>
+          <div class="row seg" id="brushMode">
+            <button data-v="paint" class="on">Рисовать</button>
+            <button data-v="erase">Ластик</button>
+          </div>
+          <p class="hint">Водите пальцем по фото — эффект рисуется там, где провели</p>
+        </div>
+        <div class="when-area">
+          <div class="row seg" id="areaShape">
+            <button data-v="rect" class="on">Прямоугольник</button>
+            <button data-v="ellipse">Овал</button>
+          </div>
+          <label class="slider"><span>Мягкий край</span><input id="areaFeather" type="range" min="0" max="100" value="20"><output id="areaFeatherOut">20</output></label>
+          <div class="row">
+            <button class="btn primary" id="areaIn">Применить внутри</button>
+            <button class="btn" id="areaOut">Применить снаружи</button>
+          </div>
+          <p class="hint">Проведите пальцем по фото, чтобы выделить область</p>
+        </div>
+        <div class="when-move"><p class="hint">Выберите «Кисть» или «Область», чтобы применить эффект к части фото</p></div>
+        <div class="row">
+          <button class="btn" id="lfxUndo">↶ Отменить</button>
+          <button class="btn danger" id="lfxReset">Сбросить эффекты</button>
+        </div>
       </div>
     </section>
 

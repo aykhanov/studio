@@ -1,6 +1,6 @@
 (() => {
 'use strict';
-const VERSION = '0.4';
+const VERSION = '0.5';
 
 Konva.hitOnDragEnabled = true;
 Konva.captureTouchEventsEnabled = true;
@@ -127,6 +127,7 @@ async function setPhoto(file) {
   try { img = await loadImage(file); } catch (e) { alert(e.message); return; }
   srcFull = scaledCanvas(img, 2400);
   srcSmall = scaledCanvas(srcFull, 700);
+  photoLocal = newLocal();
   if (!photo) { photo = new Konva.Image({ draggable: true, name: 'photo' }); layer.add(photo); }
   photo.zIndex(1);
   photo.image(srcFull);
@@ -134,6 +135,7 @@ async function setPhoto(file) {
   coverFit();
   applyBlur(false);
   select(null);
+  setTool(tool.name);
 }
 function coverFit() {
   if (!photo) return;
@@ -162,12 +164,12 @@ function blurredCanvas(src, r) {
 }
 function applyBlur(preview) {
   if (!photo) return;
-  if (state.blur <= 0) { photo.image(srcFull); blurredFull = null; }
+  if (state.blur <= 0) { blurredFull = null; composePhoto(); }
   else {
     const src = preview ? srcSmall : srcFull;
     const c = blurredCanvas(src, state.blur / 100 * Math.max(src.width, src.height) * 0.035);
-    photo.image(c);
     if (!preview) blurredFull = c;
+    composePhoto(c);
   }
   refreshPlates();
   layer.batchDraw();
@@ -187,6 +189,268 @@ function updateOverlay() {
   refreshPlates();
   layer.batchDraw();
 }
+
+// ---------- Эффекты на часть фото: маски ----------
+const LFX = ['blur', 'pixel', 'dark', 'light'];
+const MASK_K = 0.5; // маски в половинном разрешении — экономим память
+const newLocal = () => ({ masks: {}, strength: { blur: 50, pixel: 40, dark: 50, light: 50 }, history: [] });
+let photoLocal = newLocal();
+function copyCanvas(c) {
+  const n = document.createElement('canvas'); n.width = c.width; n.height = c.height;
+  n.getContext('2d').drawImage(c, 0, 0); return n;
+}
+function copyLocal(L) {
+  const n = newLocal();
+  n.strength = clone(L.strength);
+  Object.keys(L.masks).forEach(k => { n.masks[k] = copyCanvas(L.masks[k]); });
+  return n;
+}
+const workCanvases = {};
+function work(name, w, h) {
+  let c = workCanvases[name];
+  if (!c) c = workCanvases[name] = document.createElement('canvas');
+  if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+  return c;
+}
+const fxCache = new WeakMap();
+function effectCanvas(type, strength) {
+  const src = srcFull, key = type + ':' + strength;
+  let m = fxCache.get(src);
+  if (!m) { m = {}; fxCache.set(src, m); }
+  if (m[type] && m[type].key === key) return m[type].canvas;
+  const w = src.width, h = src.height;
+  let c;
+  if (type === 'blur') c = blurredCanvas(src, Math.max(2, strength / 100 * Math.max(w, h) * 0.035));
+  else {
+    const block = Math.max(3, Math.round(3 + strength / 100 * Math.max(w, h) * 0.035));
+    const sw = Math.max(1, Math.round(w / block)), sh = Math.max(1, Math.round(h / block));
+    const small = document.createElement('canvas'); small.width = sw; small.height = sh;
+    small.getContext('2d').drawImage(src, 0, 0, sw, sh);
+    c = document.createElement('canvas'); c.width = w; c.height = h;
+    const g = c.getContext('2d'); g.imageSmoothingEnabled = false; g.drawImage(small, 0, 0, w, h);
+  }
+  m[type] = { key, canvas: c };
+  return c;
+}
+// собираем итоговое фото: основа (+общий блюр) + эффекты по маскам
+function composePhoto(baseOverride) {
+  if (!photo) return;
+  const base = baseOverride || (state.blur > 0 && blurredFull ? blurredFull : srcFull);
+  const L = photoLocal;
+  const used = LFX.filter(e => L.masks[e]);
+  if (!used.length) { photo.image(base); layer.batchDraw(); return; }
+  const w = srcFull.width, h = srcFull.height;
+  const out = document.createElement('canvas'); out.width = w; out.height = h;
+  const g = out.getContext('2d');
+  g.drawImage(base, 0, 0, w, h);
+  const tmp = work('tmp', w, h), tg = tmp.getContext('2d');
+  used.forEach(e => {
+    tg.globalCompositeOperation = 'source-over';
+    tg.clearRect(0, 0, w, h);
+    if (e === 'blur' || e === 'pixel') tg.drawImage(effectCanvas(e, L.strength[e]), 0, 0);
+    else { tg.fillStyle = e === 'dark' ? `rgba(0,0,0,${L.strength.dark / 100 * 0.9})` : `rgba(255,255,255,${L.strength.light / 100 * 0.8})`; tg.fillRect(0, 0, w, h); }
+    tg.globalCompositeOperation = 'destination-in';
+    tg.drawImage(L.masks[e], 0, 0, w, h);
+    g.drawImage(tmp, 0, 0);
+  });
+  tg.globalCompositeOperation = 'source-over';
+  photo.image(out);
+  layer.batchDraw();
+}
+function getMask(e) {
+  const L = photoLocal;
+  if (!L.masks[e]) {
+    const c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(srcFull.width * MASK_K)); c.height = Math.max(1, Math.round(srcFull.height * MASK_K));
+    L.masks[e] = c;
+  }
+  return L.masks[e];
+}
+// контекст маски, в котором можно рисовать в координатах слайда
+function maskCtx(e) {
+  const g = getMask(e).getContext('2d');
+  const inv = photo.getTransform().copy().invert().m;
+  g.setTransform(MASK_K, 0, 0, MASK_K, 0, 0);
+  g.transform(inv[0], inv[1], inv[2], inv[3], inv[4], inv[5]);
+  return g;
+}
+function pushHistory(e) {
+  const L = photoLocal;
+  L.history.push({ e, had: !!L.masks[e], data: L.masks[e] ? copyCanvas(L.masks[e]) : null });
+  if (L.history.length > 15) L.history.shift();
+}
+
+// ---------- Инструменты ----------
+const ui = new Konva.Layer({ listening: false });
+stage.add(ui);
+const selRect = new Konva.Rect({ stroke: '#fff', strokeWidth: 3, dash: [14, 10], visible: false, strokeScaleEnabled: false, shadowColor: '#000', shadowBlur: 4, shadowOpacity: 0.8 });
+const selEll = new Konva.Ellipse({ stroke: '#fff', strokeWidth: 3, dash: [14, 10], visible: false, strokeScaleEnabled: false, shadowColor: '#000', shadowBlur: 4, shadowOpacity: 0.8 });
+const brushCursor = new Konva.Circle({ stroke: '#fff', strokeWidth: 2, visible: false, strokeScaleEnabled: false, shadowColor: '#000', shadowBlur: 3, shadowOpacity: 0.9 });
+ui.add(selRect, selEll, brushCursor);
+const tool = { name: 'move', effect: 'blur', size: 80, mode: 'paint', shape: 'rect', feather: 20 };
+let sel = null, drawing = null;
+
+function setTool(name) {
+  tool.name = name;
+  $('lfx').dataset.tool = name;
+  setSeg($('lfxTool'), name);
+  const active = name !== 'move';
+  document.body.classList.toggle('tooling', active);
+  if (active) select(null);
+  if (photo) photo.draggable(!active);
+  layer.find('.textItem').forEach(t => t.listening(!active));
+  if (name !== 'area') { sel = null; selRect.visible(false); selEll.visible(false); }
+  brushCursor.visible(false);
+  ui.batchDraw();
+  if (active && !photo) toast('Сначала выберите фото');
+}
+segment($('lfxTool'), v => setTool(v));
+segment($('lfxEffect'), v => {
+  tool.effect = v;
+  $('lfxStrength').value = $('lfxStrengthOut').textContent = photoLocal.strength[v];
+});
+segment($('brushMode'), v => { tool.mode = v; });
+segment($('areaShape'), v => { tool.shape = v; if (sel) { sel.shape = v; drawSel(); } });
+$('brushSize').addEventListener('input', () => { tool.size = +$('brushSize').value; $('brushSizeOut').textContent = tool.size; });
+$('areaFeather').addEventListener('input', () => { tool.feather = +$('areaFeather').value; $('areaFeatherOut').textContent = tool.feather; });
+let strRaf = 0;
+$('lfxStrength').addEventListener('input', () => {
+  $('lfxStrengthOut').textContent = $('lfxStrength').value;
+  photoLocal.strength[tool.effect] = +$('lfxStrength').value;
+  if (tool.effect === 'dark' || tool.effect === 'light') { cancelAnimationFrame(strRaf); strRaf = requestAnimationFrame(() => composePhoto()); }
+});
+$('lfxStrength').addEventListener('change', () => { if (photoLocal.masks[tool.effect]) { composePhoto(); refreshPlates(); } });
+segment($('photoTabs'), v => {
+  $$('[data-psub]').forEach(s => s.classList.toggle('on', s.dataset.psub === v));
+  if (v === 'all') setTool('move');
+  requestAnimationFrame(fit);
+});
+$$('[data-psub]').forEach(s => s.classList.toggle('on', s.dataset.psub === 'all'));
+
+const slidePos = () => layer.getRelativePointerPosition();
+function dab(g, p, r) {
+  const grad = g.createRadialGradient(p.x, p.y, 0, p.x, p.y, r);
+  grad.addColorStop(0, 'rgba(255,255,255,0.55)');
+  grad.addColorStop(0.55, 'rgba(255,255,255,0.4)');
+  grad.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = grad;
+  g.beginPath(); g.arc(p.x, p.y, r, 0, Math.PI * 2); g.fill();
+}
+function strokeTo(p) {
+  const g = maskCtx(tool.effect);
+  g.globalCompositeOperation = tool.mode === 'erase' ? 'destination-out' : 'source-over';
+  const r = tool.size / 2;
+  const last = drawing.last || p;
+  const d = Math.hypot(p.x - last.x, p.y - last.y);
+  const step = Math.max(2, r / 5);
+  const n = Math.max(1, Math.ceil(d / step));
+  for (let i = 1; i <= n; i++) dab(g, { x: last.x + (p.x - last.x) * i / n, y: last.y + (p.y - last.y) * i / n }, r);
+  if (!drawing.last) dab(g, p, r);
+  g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'source-over';
+  drawing.last = p;
+}
+let composeRaf = 0;
+const scheduleCompose = () => { cancelAnimationFrame(composeRaf); composeRaf = requestAnimationFrame(() => composePhoto()); };
+
+stage.on('mousedown touchstart', e => {
+  if (tool.name === 'move' || !photo) return;
+  if (e.evt.touches && e.evt.touches.length > 1) { drawing = null; return; }
+  e.evt.preventDefault();
+  const p = slidePos();
+  if (tool.name === 'brush') {
+    pushHistory(tool.effect);
+    drawing = { last: null };
+    strokeTo(p);
+    brushCursor.setAttrs({ visible: true, x: p.x, y: p.y, radius: tool.size / 2 }); ui.batchDraw();
+    scheduleCompose();
+  } else if (tool.name === 'area') {
+    drawing = { start: p };
+    sel = { x: p.x, y: p.y, w: 0, h: 0, shape: tool.shape };
+    drawSel();
+  }
+});
+stage.on('mousemove touchmove', e => {
+  if (!drawing) return;
+  if (e.evt.touches && e.evt.touches.length > 1) return;
+  e.evt.preventDefault();
+  const p = slidePos();
+  if (tool.name === 'brush') {
+    strokeTo(p);
+    brushCursor.setAttrs({ x: p.x, y: p.y }); ui.batchDraw();
+    scheduleCompose();
+  } else if (tool.name === 'area') {
+    const s = drawing.start;
+    sel = { x: Math.min(s.x, p.x), y: Math.min(s.y, p.y), w: Math.abs(p.x - s.x), h: Math.abs(p.y - s.y), shape: tool.shape };
+    drawSel();
+  }
+});
+stage.on('mouseup touchend touchcancel', () => {
+  if (!drawing) return;
+  if (tool.name === 'brush') { brushCursor.visible(false); ui.batchDraw(); composePhoto(); refreshPlates(); }
+  if (tool.name === 'area' && sel && (sel.w < 8 || sel.h < 8)) { sel = null; drawSel(); }
+  drawing = null;
+});
+function drawSel() {
+  selRect.visible(!!sel && sel.shape === 'rect');
+  selEll.visible(!!sel && sel.shape === 'ellipse');
+  if (sel) {
+    selRect.setAttrs({ x: sel.x, y: sel.y, width: sel.w, height: sel.h });
+    selEll.setAttrs({ x: sel.x + sel.w / 2, y: sel.y + sel.h / 2, radiusX: sel.w / 2, radiusY: sel.h / 2 });
+  }
+  ui.batchDraw();
+}
+function applyArea(outside) {
+  if (!photo) { toast('Сначала выберите фото'); return; }
+  if (!sel) { toast('Сначала выделите область пальцем на фото'); return; }
+  const k = 0.5;
+  const t = document.createElement('canvas');
+  t.width = Math.round(fmt.w * k); t.height = Math.round(fmt.h * k);
+  const g = t.getContext('2d');
+  g.scale(k, k);
+  const shapePath = () => {
+    g.beginPath();
+    if (sel.shape === 'ellipse') g.ellipse(sel.x + sel.w / 2, sel.y + sel.h / 2, sel.w / 2, sel.h / 2, 0, 0, Math.PI * 2);
+    else g.rect(sel.x, sel.y, sel.w, sel.h);
+  };
+  g.fillStyle = '#fff';
+  if (outside) {
+    g.fillRect(-fmt.w, -fmt.h, fmt.w * 3, fmt.h * 3);
+    g.globalCompositeOperation = 'destination-out'; shapePath(); g.fill();
+    g.globalCompositeOperation = 'source-over';
+  } else { shapePath(); g.fill(); }
+  const f = Math.round(tool.feather / 100 * 120 * k);
+  if (f > 0) StackBlur.canvasRGBA(t, 0, 0, t.width, t.height, f);
+  pushHistory(tool.effect);
+  const mg = maskCtx(tool.effect);
+  mg.drawImage(t, 0, 0, fmt.w, fmt.h);
+  if (outside) { // за пределами слайда тоже закрашиваем
+    mg.fillStyle = '#fff';
+    mg.beginPath();
+    mg.rect(-fmt.w * 4, -fmt.h * 4, fmt.w * 9, fmt.h * 9);
+    mg.rect(0, 0, fmt.w, fmt.h);
+    mg.fill('evenodd');
+  }
+  mg.setTransform(1, 0, 0, 1, 0, 0);
+  composePhoto();
+  refreshPlates();
+  toast('Готово');
+}
+$('areaIn').addEventListener('click', () => applyArea(false));
+$('areaOut').addEventListener('click', () => applyArea(true));
+$('lfxUndo').addEventListener('click', () => {
+  const h = photoLocal.history.pop();
+  if (!h) { toast('Нечего отменять'); return; }
+  if (!h.had) delete photoLocal.masks[h.e];
+  else { const m = getMask(h.e), g = m.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, m.width, m.height); g.drawImage(h.data, 0, 0); }
+  composePhoto(); refreshPlates();
+});
+$('lfxReset').addEventListener('click', () => {
+  if (!Object.keys(photoLocal.masks).length) return;
+  if (!confirm('Убрать все эффекты, нарисованные кистью и областью, с этого фото?')) return;
+  photoLocal = newLocal();
+  composePhoto(); refreshPlates();
+});
+setTool('move');
 
 // ---------- Текстовые блоки ----------
 // Каждый блок — группа: [frost] размытый фон плашки, [plate] плашка, [txt] текст
@@ -342,6 +606,7 @@ stage.on('click tap', e => {
     if (pos) { const c = pickColorAt(pos); applyColor(k, c); toast('Цвет ' + c.toUpperCase()); openColorSheet(k); }
     return;
   }
+  if (tool.name !== 'move') return;
   const n = e.target;
   if (n.getParent() && n.getParent().className === 'Transformer') return;
   if (n === stage || n === bg) { select(null); return; }
@@ -356,7 +621,7 @@ const dist = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].cl
 const ang = t => Math.atan2(t[1].clientY - t[0].clientY, t[1].clientX - t[0].clientX) * 180 / Math.PI;
 stage.on('touchstart', e => {
   const t = e.evt.touches;
-  if (t.length !== 2) return;
+  if (t.length !== 2 || tool.name !== 'move') return;
   const n = selected || photo;
   if (!n) return;
   e.evt.preventDefault();
@@ -388,6 +653,7 @@ stage.on('dragend', e => { if (e.target === photo) { refreshPlates(); layer.batc
 
 // ---------- Панели ----------
 function openPanel(name) {
+  if (name !== 'photo' && typeof setTool === 'function' && tool.name !== 'move') setTool('move');
   $$('#panel > section').forEach(s => s.classList.toggle('on', s.dataset.panel === name));
   $$('#toolbar [data-tool]').forEach(b => b.classList.toggle('on', b.dataset.tool === name));
   requestAnimationFrame(fit);
@@ -402,7 +668,7 @@ function segment(el, fn) {
     fn(b.dataset.v);
   });
 }
-const setSeg = (el, v) => $$('button', el).forEach(x => x.classList.toggle('on', x.dataset.v === String(v)));
+function setSeg(el, v) { $$('button', el).forEach(x => x.classList.toggle('on', x.dataset.v === String(v))); }
 
 // Фото-панель
 $('photoInput').addEventListener('change', e => { const f = e.target.files[0]; if (f) setPhoto(f); e.target.value = ''; });
@@ -792,7 +1058,7 @@ let slides = [null], cur = 0, numbering = false, counter = null;
 
 function photoSnapshot() {
   if (!photo) return null;
-  return { src: srcFull, small: srcSmall, blurred: blurredFull,
+  return { src: srcFull, small: srcSmall, blurred: blurredFull, local: photoLocal,
     attrs: { x: photo.x(), y: photo.y(), scaleX: photo.scaleX(), scaleY: photo.scaleY(), rotation: photo.rotation() } };
 }
 function snapshot() {
@@ -811,6 +1077,7 @@ function clearStage() {
   layer.find('.textItem').forEach(t => t.destroy());
   if (photo) { photo.destroy(); photo = null; }
   srcFull = srcSmall = blurredFull = null;
+  photoLocal = newLocal();
 }
 function restore(s, index) {
   s = s || { bgColor: bg.fill() };
@@ -823,8 +1090,9 @@ function restore(s, index) {
       width: srcFull.width, height: srcFull.height, offsetX: srcFull.width / 2, offsetY: srcFull.height / 2 });
     photo.setAttrs(s.photo.attrs);
     layer.add(photo); photo.zIndex(1);
-    if (state.blur > 0 && !blurredFull) applyBlur(false);
-  }
+    photoLocal = s.photo.local || newLocal();
+    if (state.blur > 0 && !blurredFull) applyBlur(false); else composePhoto();
+  } else photoLocal = newLocal();
   (s.texts || []).forEach(t => {
     const g = createTextItem(t.st, t.text, { x: t.x, y: t.y });
     g.setAttr('boxW', t.boxW);
@@ -834,6 +1102,7 @@ function restore(s, index) {
   updateOverlay();
   updateCounter(index == null ? cur : index);
   syncPhotoControls();
+  setTool(tool.name);
 }
 function syncPhotoControls() {
   $('blurRange').value = $('blurOut').textContent = state.blur;
@@ -854,12 +1123,12 @@ function updateCounter(index) {
   layer.batchDraw();
 }
 function renderSlideCanvas(pixelRatio) {
-  const trv = tr.visible(); tr.visible(false);
+  const trv = tr.visible(); tr.visible(false); ui.visible(false);
   const keep = { w: stage.width(), h: stage.height(), s: stage.scaleX() };
   stage.size({ width: fmt.w, height: fmt.h }); stage.scale({ x: 1, y: 1 });
   const c = stage.toCanvas({ pixelRatio });
   stage.size({ width: keep.w, height: keep.h }); stage.scale({ x: keep.s, y: keep.s });
-  tr.visible(trv); layer.batchDraw();
+  tr.visible(trv); ui.visible(true); layer.batchDraw();
   return c;
 }
 function slideThumb() { return renderSlideCanvas(112 / fmt.h).toDataURL('image/jpeg', 0.7); }
@@ -916,7 +1185,7 @@ $('slideDup').addEventListener('click', () => {
   renderBar();
   toast('Слайд скопирован');
 });
-function clone2(s) { return Object.assign({}, s, { texts: clone(s.texts || []), photo: s.photo ? Object.assign({}, s.photo, { attrs: clone(s.photo.attrs) }) : null }); }
+function clone2(s) { return Object.assign({}, s, { texts: clone(s.texts || []), photo: s.photo ? Object.assign({}, s.photo, { attrs: clone(s.photo.attrs), local: s.photo.local ? copyLocal(s.photo.local) : null }) : null }); }
 $('slideDel').addEventListener('click', () => {
   if (slides.length === 1) {
     if (!confirm('Очистить этот слайд?')) return;
@@ -1008,7 +1277,7 @@ $('stretchPhoto').addEventListener('click', () => {
   const s = Math.max(N * fmt.w / w, fmt.h / h);
   slides = slides.map((sl, i) => Object.assign({}, sl || {}, {
     blur: state.blur,
-    photo: { src: srcFull, small: srcSmall, blurred: blurredFull,
+    photo: { src: srcFull, small: srcSmall, blurred: blurredFull, local: i === cur ? photoLocal : copyLocal(photoLocal),
       attrs: { x: N * fmt.w / 2 - i * fmt.w, y: fmt.h / 2, scaleX: s, scaleY: s, rotation: 0 } },
   }));
   restore(slides[cur]);

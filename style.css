@@ -137,3 +137,13 @@ input[type=color]::-webkit-color-swatch{border:2px solid #444;border-radius:50%}
 #previewGrid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;max-height:58vh;overflow-y:auto;margin-bottom:12px}
 #previewGrid img{width:100%;border-radius:6px;display:block;-webkit-touch-callout:default}
 #previewGrid:empty{display:none}
+
+/* --- локальные эффекты --- */
+[data-psub]{display:none}
+[data-psub].on{display:block}
+#lfxEffect button{font-size:12px}
+.when-brush,.when-area,.when-move{display:none}
+#lfx[data-tool=brush] .when-brush{display:block}
+#lfx[data-tool=area] .when-area{display:block}
+#lfx[data-tool=move] .when-move{display:block}
+body.tooling #stage{outline:2px solid var(--accent)}
