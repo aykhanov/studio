@@ -271,11 +271,18 @@ function createImageItem(c, pos, L = layer, f = fmt) {
   if (L === layer) { n.on('dragstart transformstart', () => checkpoint()); n.on('transformend', () => { applyFrame(n); layer.batchDraw(); }); tr.moveToTop(); }
   return n;
 }
+// фото с рамкой: сначала фото, потом рамка поверх его края — край получается гладким
+function framedScene(ctx, shape) {
+  const w = shape.width(), h = shape.height(), img = shape.image();
+  if (img) ctx.drawImage(img, 0, 0, w, h);
+  ctx.beginPath(); ctx.rect(0, 0, w, h); ctx.closePath();
+  ctx.strokeShape(shape);
+}
 // рамка фото: часть самого слоя, двигается и поворачивается вместе с фото
 function applyFrame(n) {
   const fr = n.getAttr('frame');
-  if (fr && fr.w) { n.setAttrs({ stroke: fr.c, strokeWidth: fr.w / Math.abs(n.scaleX() || 1), strokeEnabled: true, lineJoin: 'miter' }); }
-  else n.strokeEnabled(false);
+  if (fr && fr.w) { n.setAttrs({ stroke: fr.c, strokeWidth: fr.w / Math.abs(n.scaleX() || 1), strokeEnabled: true, lineJoin: 'miter' }); n.sceneFunc(framedScene); }
+  else { n.strokeEnabled(false); n.sceneFunc(null); }
 }
 function setLocked(n, v) {
   n.setAttr('locked', !!v);
