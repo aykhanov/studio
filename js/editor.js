@@ -91,7 +91,76 @@ const tr = new Konva.Transformer({
 layer.add(bg, overlay, tr);
 const guideV = new Konva.Line({ points: [0, 0, 0, 0], stroke: '#ff2d8a', strokeWidth: 1.5, dash: [8, 6], visible: false, strokeScaleEnabled: false });
 const gridGroup = new Konva.Group({ visible: false });
-ui.add(gridGroup, guideV);
+const guideGroup = new Konva.Group();
+ui.add(gridGroup, guideV, guideGroup);
+
+// ---------- Привязка объектов (умные направляющие) ----------
+let snapOn = S.ls.get('snap', true);
+{ const sb = document.querySelector('[data-tool=snap]'); if (sb) sb.classList.toggle('active', snapOn); }
+const isSnapItem = n => n && (n.hasName('textItem') || n.hasName('imgItem') || n.hasName('shapeItem'));
+// видимая рамка объекта в координатах слайда (у текста — сам текст или плашка, а не вся ширина поля)
+function itemRect(n) {
+  let loc;
+  if (n.hasName('textItem')) {
+    const st = n.getAttr('st'), txt = n.findOne('.txt'), plate = n.findOne('.plate');
+    if (st.plate) loc = { x: plate.x(), y: plate.y(), w: plate.width(), h: plate.height() };
+    else {
+      const pad = 10, lines = txt.textArr || [], lw = lines.length ? Math.max(...lines.map(l => l.width)) : 0, boxW = n.getAttr('boxW');
+      const x0 = st.align === 'left' ? pad : st.align === 'right' ? boxW - pad - lw : (boxW - lw) / 2;
+      loc = { x: x0, y: pad, w: lw, h: Math.max(1, txt.height() - pad * 2) };
+    }
+    const t = n.getTransform();
+    const pts = [[loc.x, loc.y], [loc.x + loc.w, loc.y], [loc.x, loc.y + loc.h], [loc.x + loc.w, loc.y + loc.h]].map(([x, y]) => t.point({ x, y }));
+    const xs = pts.map(p => p.x), ys = pts.map(p => p.y);
+    return { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) };
+  }
+  const r = n.getClientRect({ relativeTo: layer, skipShadow: true, skipStroke: false });
+  return { x: r.x, y: r.y, w: r.width, h: r.height };
+}
+function clearGuides() { guideGroup.destroyChildren(); ui.batchDraw(); }
+function drawGuide(vertical, pos, from, to) {
+  guideGroup.add(new Konva.Line({ points: vertical ? [pos, from, pos, to] : [from, pos, to, pos], stroke: '#ff2d8a', strokeWidth: 1.5, dash: [8, 6], strokeScaleEnabled: false, listening: false }));
+}
+layer.on('dragmove', e => {
+  const n = e.target;
+  if (!isSnapItem(n)) return;
+  guideGroup.destroyChildren();
+  if (!snapOn) { ui.batchDraw(); return; }
+  const th = 8 / (stage.scaleX() || 1);   // «магнит» ≈ 8 пикселей экрана
+  const r = itemRect(n);
+  const xs = [r.x, r.x + r.w / 2, r.x + r.w], ys = [r.y, r.y + r.h / 2, r.y + r.h];
+  // цели: края и центр слайда + края и центры других объектов
+  const targets = [{ v: [0, fmt.w / 2, fmt.w], h: [0, fmt.h / 2, fmt.h], r: { x: 0, y: 0, w: fmt.w, h: fmt.h }, slide: true }];
+  layer.getChildren(m => m !== n && isSnapItem(m) && m.visible()).forEach(m => {
+    const q = itemRect(m); targets.push({ v: [q.x, q.x + q.w / 2, q.x + q.w], h: [q.y, q.y + q.h / 2, q.y + q.h], r: q });
+  });
+  let bx = null, by = null;
+  targets.forEach(t => {
+    t.v.forEach(tv => xs.forEach(sv => { const d = tv - sv; if (Math.abs(d) <= th && (!bx || Math.abs(d) < Math.abs(bx.d))) bx = { d, pos: tv, t }; }));
+    t.h.forEach(th2 => ys.forEach(sv => { const d = th2 - sv; if (Math.abs(d) <= th && (!by || Math.abs(d) < Math.abs(by.d))) by = { d, pos: th2, t }; }));
+  });
+  if (bx) n.x(n.x() + bx.d);
+  if (by) n.y(n.y() + by.d);
+  const r2 = itemRect(n);
+  // рисуем все совпадения после привязки (их может быть несколько)
+  const eps = 0.5, seenV = new Set(), seenH = new Set();
+  targets.forEach(t => {
+    t.v.forEach(tv => [r2.x, r2.x + r2.w / 2, r2.x + r2.w].forEach(sv => {
+      if (Math.abs(tv - sv) > eps) return;
+      const key = Math.round(tv) + (t.slide ? 's' : ''); if (seenV.has(key)) return; seenV.add(key);
+      if (t.slide) drawGuide(true, tv, 0, fmt.h);
+      else drawGuide(true, tv, Math.min(r2.y, t.r.y) - 20, Math.max(r2.y + r2.h, t.r.y + t.r.h) + 20);
+    }));
+    t.h.forEach(th2 => [r2.y, r2.y + r2.h / 2, r2.y + r2.h].forEach(sv => {
+      if (Math.abs(th2 - sv) > eps) return;
+      const key = Math.round(th2) + (t.slide ? 's' : ''); if (seenH.has(key)) return; seenH.add(key);
+      if (t.slide) drawGuide(false, th2, 0, fmt.w);
+      else drawGuide(false, th2, Math.min(r2.x, t.r.x) - 20, Math.max(r2.x + r2.w, t.r.x + t.r.w) + 20);
+    }));
+  });
+  ui.batchDraw();
+});
+layer.on('dragend', () => clearGuides());
 
 let photo = null, photoSrc = null, photoOrig = null;
 let selected = null, editing = null;
@@ -174,14 +243,11 @@ function createTextItem(st, text, pos, L = layer, f = fmt) {
   if (L === layer) {
     let fr = 0;
     g.on('dragmove', () => {
-      if (Math.abs(g.x() - fmt.w / 2) < 14) { g.x(fmt.w / 2); guideV.points([fmt.w / 2, 0, fmt.w / 2, fmt.h]); guideV.visible(true); }
-      else guideV.visible(false);
-      ui.batchDraw();
       cancelAnimationFrame(fr); fr = requestAnimationFrame(() => renderFrost(g));
     });
     g.on('transform', () => { cancelAnimationFrame(fr); fr = requestAnimationFrame(() => renderFrost(g)); });
     g.on('dragstart transformstart', () => checkpoint());
-    g.on('dragend', () => { guideV.visible(false); ui.batchDraw(); });
+    g.on('dragend', () => { clearGuides(); });
     tr.moveToTop();
   }
   L.add(g);
@@ -506,6 +572,7 @@ $('sheetClose').addEventListener('click', closeSheet);
 $$('.toolrow button[data-tool]').forEach(b => b.addEventListener('click', () => {
   const t = b.dataset.tool;
   if (t === 'text') { addText(); return; }
+  if (t === 'snap') { snapOn = !snapOn; S.ls.set('snap', snapOn); b.classList.toggle('active', snapOn); S.toast(snapOn ? 'Привязка включена' : 'Привязка выключена'); return; }
   if (t === 'grid') { gridOn = !gridOn; gridGroup.visible(gridOn); ui.batchDraw(); b.classList.toggle('active', gridOn); return; }
   if (t === 'edit') { if (isText()) startEdit(selected); return; }
   if (t === 'dup') { dupItem(); return; }
