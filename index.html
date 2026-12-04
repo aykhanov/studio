@@ -315,6 +315,7 @@
           <div class="row seg" data-k="plate"><button data-v="false">Без плашки</button><button data-v="true">С плашкой</button></div>
           <div class="when-plate">
             <div class="row swatches" data-swatch="plateColor"><span class="lbl">Цвет</span></div>
+            <div class="row"><button class="btn" data-toggle="dots">● Этикетка — точки по углам</button></div>
             <label class="slider"><span>Прозрачность</span><input type="range" data-k="plateOpacity" data-div="100" min="0" max="100"><output></output></label>
             <label class="slider"><span>Скругление</span><input type="range" data-k="plateRadius" min="0" max="100"><output></output></label>
             <label class="slider"><span>Отступы</span><input type="range" data-k="platePad" min="6" max="90"><output></output></label>
@@ -338,6 +339,8 @@
           <button data-addshape="circle"><i class="s-circle"></i>Круг</button>
           <button data-addshape="ring"><i class="s-ring"></i>Овал-обводка</button>
           <button data-addshape="line"><i class="s-line"></i>Линия</button>
+          <button data-addshape="table"><i class="s-table"></i>Таблица</button>
+          <button data-addshape="checklist"><i class="s-check"></i>Чек-лист</button>
         </div>
         <p class="hint">Фигуру можно растягивать за любую сторону. Подложка под текст, кнопка «читать →», линия-прогресс, рамка для фото</p>
       </div>
@@ -349,6 +352,28 @@
         <div class="row swatches" data-swatch="shStroke"><span class="lbl">Цвет обводки</span></div>
         <label class="slider"><span>Скругление</span><input type="range" id="shRadius" min="0" max="300" value="24"><output id="shRadiusOut">24</output></label>
         <label class="slider"><span>Прозрачность</span><input type="range" id="shOpacity" min="5" max="100" value="100"><output id="shOpacityOut">100</output></label>
+      </div>
+      <!-- Таблица -->
+      <div data-sheet="table">
+        <div class="row tblCtl">
+          <span>Строки</span><button class="btn" id="tblRowDel">−</button><b id="tblRows">3</b><button class="btn" id="tblRowAdd">+</button>
+          <span>Столбцы</span><button class="btn" id="tblColDel">−</button><b id="tblCols">3</b><button class="btn" id="tblColAdd">+</button>
+        </div>
+        <div class="tblGrid" id="tblGrid"></div>
+        <div class="row seg" id="tblHeader"><button data-v="on" class="on">Жирная первая строка</button><button data-v="off">Обычная</button></div>
+        <label class="slider"><span>Размер текста</span><input type="range" id="tblSize" min="14" max="120"><output id="tblSizeOut"></output></label>
+        <div class="row swatches" data-swatch="shText"><span class="lbl">Текст</span></div>
+        <div class="row swatches" data-swatch="shLine"><span class="lbl">Линии</span></div>
+        <div class="row seg" id="tblFill"><button data-v="on" class="on">С фоном</button><button data-v="off">Без фона</button></div>
+        <div class="row swatches" data-swatch="shFill"><span class="lbl">Фон</span></div>
+      </div>
+      <!-- Чек-лист -->
+      <div data-sheet="checklist">
+        <div id="chkList"></div>
+        <button class="btn wide" id="chkAdd">+ Добавить пункт</button>
+        <label class="slider"><span>Размер текста</span><input type="range" id="chkSize" min="14" max="140"><output id="chkSizeOut"></output></label>
+        <div class="row swatches" data-swatch="shText"><span class="lbl">Текст</span></div>
+        <div class="row swatches" data-swatch="shCheck"><span class="lbl">Галочка</span></div>
       </div>
       <!-- Размер и выравнивание -->
       <div data-sheet="align">
@@ -400,7 +425,8 @@
     <button data-tool="done"><span>✓</span>Готово</button>
   </div>
   <div class="toolrow" id="shapeRow">
-    <button data-tool="shape"><span>●</span>Цвет</button>
+    <button data-tool="data" class="dataOnly"><span>✎</span>Изменить</button>
+    <button data-tool="shape" class="noData"><span>●</span>Цвет</button>
     <button data-tool="lock"><span>🔓</span>Закрепить</button>
     <button data-tool="dup"><span>⧉</span>Копия</button>
     <button data-tool="del"><span>🗑</span>Удалить</button>

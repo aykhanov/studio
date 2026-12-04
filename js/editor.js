@@ -66,6 +66,7 @@ const BUILTIN_PRESETS = [
   { name: 'Заголовок', st: { size: 112, bold: true, shadow: 24, shadowDist: 6, shadowOpacity: 0.6 } },
   { name: 'На плашке', st: { size: 64, bold: true, plate: true, plateColor: '#000000', plateOpacity: 0.55 } },
   { name: 'Светлая плашка', st: { size: 64, bold: true, color: '#111111', plate: true, plateColor: '#ffffff', plateOpacity: 0.9, plateRadius: 60 } },
+  { name: 'Этикетка', st: { size: 72, bold: true, color: '#ffffff', tcase: 'upper', plate: true, plateColor: '#f2a7c6', plateOpacity: 1, plateRadius: 0, platePad: 24, dots: true } },
   { name: 'Неон', st: { size: 104, bold: true, color: '#ffffff', shadow: 40, shadowDist: 0, shadowOpacity: 1, shadowColor: '#ff3bd4' } },
   { name: 'Контур', st: { size: 120, bold: true, fillType: 'none', strokeW: 4, strokeColor: '#ffffff' } },
   { name: 'Градиент', st: { size: 120, bold: true, fillType: 'gradient', color: '#ffd60a', color2: '#ff3b8d' } },
@@ -169,7 +170,7 @@ function createTextItem(st, text, pos, L = layer, f = fmt) {
   const frost = new Konva.Image({ name: 'frost', listening: false, visible: false });
   const plate = new Konva.Rect({ name: 'plate', visible: false });
   const txt = new Konva.Text({ name: 'txt' });
-  g.add(frost, plate, txt);
+  g.add(frost, plate, new Konva.Circle({ name: 'dot1', visible: false, listening: false }), new Konva.Circle({ name: 'dot2', visible: false, listening: false }), txt);
   if (L === layer) {
     let fr = 0;
     g.on('dragmove', () => {
@@ -218,12 +219,19 @@ function renderItem(g, main = true) {
   const px = st.align === 'left' ? 0 : st.align === 'right' ? boxW - pw : (boxW - pw) / 2;
   plate.setAttrs({ visible: st.plate, x: px, y: 0, width: pw, height: h, fill: rgba(st.plateColor, st.plateOpacity), opacity: 1, cornerRadius: Math.min(st.plateRadius, h / 2, pw / 2),
     stroke: st.plateStroke > 0 ? st.plateStrokeColor : null, strokeWidth: st.plateStroke || 0 });
+  const dotsOn = !!(st.plate && st.dots), dr = Math.max(8, st.size * 0.26), dc = st.dotColor || shade(st.plateColor, -0.12);
+  [['dot1', px, 0], ['dot2', px + pw, h]].forEach(([nm, x, y]) => { const d = g.findOne('.' + nm); if (d) d.setAttrs({ visible: dotsOn, x, y, radius: dr, fill: dc }); });
   g.offset({ x: boxW / 2, y: h / 2 });
   if (st.blur > 0) {
     txt.filters([Konva.Filters.Blur]); txt.blurRadius(st.blur);
     txt.cache({ offset: st.blur * 2 + st.shadow + st.shadowDist + st.strokeW + 4, pixelRatio: 1 });
   } else txt.filters([]);
   if (main) { renderFrost(g); tr.forceUpdate(); layer.batchDraw(); }
+}
+function shade(hex, k) {
+  const h = S.normHex(hex) || '#000000', n = parseInt(h.slice(1), 16);
+  const f = v => Math.max(0, Math.min(255, Math.round(k < 0 ? v * (1 + k) : v + (255 - v) * k)));
+  return '#' + [n >> 16 & 255, n >> 8 & 255, n & 255].map(v => f(v).toString(16).padStart(2, '0')).join('');
 }
 function rgba(hex, a) {
   const h = S.normHex(hex) || '#000000', n = parseInt(h.slice(1), 16);
@@ -241,7 +249,8 @@ function createShapeItem(sh, pos, L = layer, f = fmt) {
     g.on('dragstart transformstart', () => checkpoint());
     g.on('transformend', () => {
       const s = g.getAttr('sh');
-      s.w = Math.max(4, s.w * Math.abs(g.scaleX())); s.h = Math.max(2, s.h * Math.abs(g.scaleY()));
+      if (s.kind === 'table' || s.kind === 'checklist') { s.w = Math.max(160, s.w * Math.abs(g.scaleX())); s.size = Math.max(12, Math.min(200, s.size * Math.abs(g.scaleY()))); }
+      else { s.w = Math.max(4, s.w * Math.abs(g.scaleX())); s.h = Math.max(2, s.h * Math.abs(g.scaleY())); }
       g.scale({ x: 1, y: 1 }); renderShape(g);
     });
     tr.moveToTop();
@@ -251,6 +260,12 @@ function createShapeItem(sh, pos, L = layer, f = fmt) {
 function renderShape(g) {
   const s = g.getAttr('sh');
   g.destroyChildren();
+  if (s.kind === 'table' || s.kind === 'checklist') {
+    (s.kind === 'table' ? drawTable : drawChecklist)(g, s);
+    g.offset({ x: s.w / 2, y: s.h / 2 });
+    if (g.getLayer() === layer) { tr.forceUpdate(); layer.batchDraw(); }
+    return;
+  }
   const common = { fill: s.fillOn ? s.fill : null, stroke: s.strokeW > 0 ? s.stroke : null, strokeWidth: s.strokeW, opacity: s.opacity };
   let node;
   if (s.kind === 'ellipse') node = new Konva.Ellipse(Object.assign({ x: s.w / 2, y: s.h / 2, radiusX: s.w / 2, radiusY: s.h / 2 }, common));
@@ -355,6 +370,7 @@ function select(node) {
   const t = isText();
   document.body.classList.toggle('has-text', t);
   document.body.classList.toggle('has-shape', isShape());
+  document.body.classList.toggle('has-data', isShape() && ['table', 'checklist'].includes(selected.getAttr('sh').kind));
   document.body.classList.toggle('has-img', isImg());
   if (!t && ['font', 'color', 'style', 'align', 'presets'].includes(sheetName)) closeSheet();
   if (!isShape() && sheetName === 'shape') closeSheet();
@@ -447,7 +463,7 @@ $('edRedo').addEventListener('click', () => { if (editing) finishEdit(); const d
 
 // ---------- Нижние шторки ----------
 let sheetName = null;
-const SHEET_TITLES = { shapes: 'Фигуры', shape: 'Фигура: цвет и обводка', photo: 'Фото', bg: 'Фон', fx: 'Эффекты', tpl: 'Шаблон слайда', slides: 'Слайды', font: 'Шрифт', color: 'Цвет текста', style: 'Тень, плашка, размытие', align: 'Размер и выравнивание', presets: 'Пресеты стиля', layers: 'Слои', format: 'Формат' };
+const SHEET_TITLES = { table: 'Таблица', checklist: 'Чек-лист', shapes: 'Фигуры', shape: 'Фигура: цвет и обводка', photo: 'Фото', bg: 'Фон', fx: 'Эффекты', tpl: 'Шаблон слайда', slides: 'Слайды', font: 'Шрифт', color: 'Цвет текста', style: 'Тень, плашка, размытие', align: 'Размер и выравнивание', presets: 'Пресеты стиля', layers: 'Слои', format: 'Формат' };
 function openSheet(name) {
   if (sheetName === name) { closeSheet(); return; }
   sheetName = name;
@@ -463,6 +479,8 @@ function openSheet(name) {
   if (name === 'bg') syncBgControls();
   if (name === 'photo') syncPhotoSheet();
   if (name === 'format') S.setSeg($('formatSeg'), fmtKey);
+  if (name === 'table') { buildTableEditor(); S.setSeg($('tblFill'), selected && selected.getAttr('sh') && selected.getAttr('sh').fillOn ? 'on' : 'off'); syncSwatches(); }
+  if (name === 'checklist') { buildCheckEditor(); syncSwatches(); }
   if (name === 'shape') syncShapeControls();
   if (name === 'style') { showStyleTab(styleTab); syncPad(); }
   if (isText()) syncTextControls();
@@ -487,6 +505,7 @@ $$('.toolrow button[data-tool]').forEach(b => b.addEventListener('click', () => 
   if (t === 'paste') { pasteFromClipboard(); return; }
   if (t === 'imgcut') { runFxOn('cutout'); return; }
   if (t === 'imgreplace') { replaceImage(); return; }
+  if (t === 'data') { openDataSheet(); return; }
   if (t === 'case') {
     if (!isText()) return;
     const order = ['none', 'upper', 'lower'], c = selected.getAttr('st').tcase || 'none', nx = order[(order.indexOf(c) + 1) % 3];
@@ -636,6 +655,107 @@ function delItem() {
   layer.batchDraw();
 }
 
+// ---------- Таблица и чек-лист ----------
+const DATA_FONT = SYSTEM_FONTS[0].css;
+function measure(text, width, size, bold, font) {
+  const t = new Konva.Text({ text: text || ' ', width, fontSize: size, fontFamily: font || DATA_FONT, fontStyle: bold ? 'bold' : 'normal', lineHeight: 1.2, wrap: 'word' });
+  const h = t.height(); t.destroy(); return h;
+}
+function drawTable(g, s) {
+  const rows = s.cells.length, cols = s.cells[0].length, pad = s.size * 0.5, cw = s.w / cols, lw = Math.max(2, s.size * 0.06);
+  const rh = s.cells.map((row, r) => Math.max(...row.map(c => measure(c, cw - pad * 2, s.size, s.header && r === 0, s.font))) + pad * 2);
+  s.h = rh.reduce((a, b) => a + b, 0);
+  g.add(new Konva.Rect({ width: s.w, height: s.h, fill: s.fillOn ? s.fill : 'rgba(0,0,0,0.001)', cornerRadius: Math.min(s.radius || 0, s.w / 2, s.h / 2), opacity: s.opacity }));
+  const grp = new Konva.Group({ opacity: s.opacity }); g.add(grp);
+  let y = 0;
+  s.cells.forEach((row, r) => {
+    row.forEach((c, k) => grp.add(new Konva.Text({ x: k * cw + pad, y: y + pad, width: cw - pad * 2, text: c, fontSize: s.size, fontFamily: s.font || DATA_FONT, fontStyle: s.header && r === 0 ? 'bold' : 'normal', lineHeight: 1.2, fill: s.color, wrap: 'word', align: s.align || 'left' })));
+    y += rh[r];
+    if (r < rows - 1) grp.add(new Konva.Rect({ x: 0, y: y - lw / 2, width: s.w, height: lw, fill: s.stroke }));
+  });
+  for (let k = 1; k < cols; k++) grp.add(new Konva.Rect({ x: k * cw - lw / 2, y: 0, width: lw, height: s.h, fill: s.stroke }));
+  if (s.border !== false) grp.add(new Konva.Rect({ width: s.w, height: s.h, stroke: s.stroke, strokeWidth: lw, cornerRadius: Math.min(s.radius || 0, s.w / 2, s.h / 2) }));
+}
+function drawChecklist(g, s) {
+  const d = s.size * 1.1, gap = s.size * 0.45, tx = d + s.size * 0.5, tw = Math.max(40, s.w - tx), step = s.size * 0.55;
+  let y = 0;
+  const grp = new Konva.Group({ opacity: s.opacity });
+  s.items.forEach(it => {
+    const h = measure(it.t, tw, s.size, false, s.font), cy = y + Math.max(d, s.size * 1.2) / 2;
+    if (it.d) {
+      grp.add(new Konva.Circle({ x: d / 2, y: cy, radius: d / 2, fill: s.check }));
+      grp.add(new Konva.Line({ points: [d * 0.27, cy + d * 0.01, d * 0.44, cy + d * 0.17, d * 0.74, cy - d * 0.17], stroke: '#ffffff', strokeWidth: d * 0.1, lineCap: 'round', lineJoin: 'round' }));
+    } else grp.add(new Konva.Circle({ x: d / 2, y: cy, radius: d / 2 - d * 0.04, stroke: s.ring || '#c7c7cc', strokeWidth: d * 0.08 }));
+    grp.add(new Konva.Text({ x: tx, y: cy - s.size * 0.6, width: tw, text: it.t, fontSize: s.size, fontFamily: s.font || DATA_FONT, lineHeight: 1.2, fill: it.d && s.dim ? shade(s.color, 0.5) : s.color, wrap: 'word' }));
+    y += Math.max(d, h) + step;
+    void gap;
+  });
+  s.h = Math.max(d, y - step);
+  g.add(new Konva.Rect({ width: s.w, height: s.h, fill: 'rgba(0,0,0,0.001)' }), grp);
+}
+const isData = () => isShape() && ['table', 'checklist'].includes(selected.getAttr('sh').kind);
+function openDataSheet() {
+  if (!isData()) return;
+  const k = selected.getAttr('sh').kind;
+  openSheet(k === 'table' ? 'table' : 'checklist');
+}
+function buildTableEditor() {
+  if (!isData()) return;
+  const s = selected.getAttr('sh'), box = $('tblGrid');
+  $('tblRows').textContent = s.cells.length; $('tblCols').textContent = s.cells[0].length;
+  $('tblSize').value = Math.round(s.size); $('tblSizeOut').textContent = Math.round(s.size);
+  S.setSeg($('tblHeader'), s.header ? 'on' : 'off');
+  box.style.gridTemplateColumns = `repeat(${s.cells[0].length}, minmax(70px, 1fr))`;
+  box.innerHTML = '';
+  s.cells.forEach((row, r) => row.forEach((c, k) => {
+    const i = document.createElement('input'); i.value = c; i.className = r === 0 && s.header ? 'hd' : '';
+    i.addEventListener('focus', () => checkpointSoon());
+    i.addEventListener('input', () => { s.cells[r][k] = i.value; renderShape(selected); saveThumbSoon(); });
+    box.appendChild(i);
+  }));
+}
+function tableResize(dr, dc) {
+  if (!isData()) return;
+  checkpoint();
+  const s = selected.getAttr('sh');
+  if (dr > 0) s.cells.push(s.cells[0].map(() => ''));
+  if (dr < 0 && s.cells.length > 1) s.cells.pop();
+  if (dc > 0) s.cells.forEach(r => r.push(''));
+  if (dc < 0 && s.cells[0].length > 1) s.cells.forEach(r => r.pop());
+  renderShape(selected); buildTableEditor(); saveThumbSoon();
+}
+$('tblRowAdd').addEventListener('click', () => tableResize(1, 0));
+$('tblRowDel').addEventListener('click', () => tableResize(-1, 0));
+$('tblColAdd').addEventListener('click', () => tableResize(0, 1));
+$('tblColDel').addEventListener('click', () => tableResize(0, -1));
+$('tblSize').addEventListener('input', () => { $('tblSizeOut').textContent = $('tblSize').value; setShape({ size: +$('tblSize').value }); });
+S.segment($('tblHeader'), v => { setShape({ header: v === 'on' }); buildTableEditor(); });
+S.segment($('tblFill'), v => setShape({ fillOn: v === 'on' }));
+function buildCheckEditor() {
+  if (!isData()) return;
+  const s = selected.getAttr('sh'), box = $('chkList');
+  $('chkSize').value = Math.round(s.size); $('chkSizeOut').textContent = Math.round(s.size);
+  box.innerHTML = '';
+  s.items.forEach((it, i) => {
+    const row = document.createElement('div'); row.className = 'chkRow';
+    const b = document.createElement('button'); b.className = 'chkBox' + (it.d ? ' on' : ''); b.type = 'button';
+    b.addEventListener('click', () => { checkpoint(); it.d = !it.d; b.classList.toggle('on', it.d); renderShape(selected); saveThumbSoon(); });
+    const inp = document.createElement('input'); inp.value = it.t;
+    inp.addEventListener('focus', () => checkpointSoon());
+    inp.addEventListener('input', () => { it.t = inp.value; renderShape(selected); saveThumbSoon(); });
+    const del = document.createElement('button'); del.className = 'chkDel'; del.type = 'button'; del.textContent = '×';
+    del.addEventListener('click', () => { if (s.items.length < 2) return; checkpoint(); s.items.splice(i, 1); renderShape(selected); buildCheckEditor(); saveThumbSoon(); });
+    row.append(b, inp, del); box.appendChild(row);
+  });
+}
+$('chkAdd').addEventListener('click', () => {
+  if (!isData()) return; checkpoint();
+  selected.getAttr('sh').items.push({ t: 'Новый пункт', d: false });
+  renderShape(selected); buildCheckEditor(); saveThumbSoon();
+  const ins = $$('#chkList input'); const last = ins[ins.length - 1]; if (last) { last.focus(); last.select(); }
+});
+$('chkSize').addEventListener('input', () => { $('chkSizeOut').textContent = $('chkSize').value; setShape({ size: +$('chkSize').value }); });
+
 // ---------- Фигуры: добавить и настроить ----------
 const SHAPE_PRESETS = {
   rect: { kind: 'rect', w: 520, h: 320, radius: 0, fill: '#ffffff', fillOn: true },
@@ -646,11 +766,16 @@ const SHAPE_PRESETS = {
   circle: { kind: 'ellipse', w: 300, h: 300, fill: '#ff3b30', fillOn: true },
   ring: { kind: 'ellipse', w: 360, h: 200, fillOn: false, strokeW: 5, stroke: '#c8242b' },
   line: { kind: 'line', w: 700, h: 4, fill: '#111111', fillOn: true },
+  table: { kind: 'table', w: 860, h: 300, size: 34, color: '#111111', stroke: '#c7c7cc', fill: '#ffffff', fillOn: true, radius: 16, header: true,
+    cells: [['Услуга', 'Срок', 'Цена'], ['Консультация', '1 день', '5 000 ₽'], ['Сопровождение', '1 месяц', '30 000 ₽']] },
+  checklist: { kind: 'checklist', w: 760, h: 300, size: 44, color: '#111111', check: '#f2b500', fillOn: false,
+    items: [{ t: 'Первый пункт', d: true }, { t: 'Второй пункт', d: false }, { t: 'Третий пункт', d: false }] },
 };
 $$('[data-addshape]').forEach(b => b.addEventListener('click', () => {
   checkpoint();
   const n = createShapeItem(clone(SHAPE_PRESETS[b.dataset.addshape]));
-  select(n); openSheet('shape');
+  select(n);
+  if (isData()) openDataSheet(); else openSheet('shape');
 }));
 function syncShapeControls() {
   if (!isShape()) return;
@@ -849,11 +974,17 @@ function currentColor(k) {
   if (k === 'bg') return bg.fill();
   if (k === 'shFill') return isShape() ? selected.getAttr('sh').fill : '#ffffff';
   if (k === 'shStroke') return isShape() ? selected.getAttr('sh').stroke : '#111111';
+  if (k === 'shLine') return isShape() ? selected.getAttr('sh').stroke : '#c7c7cc';
+  if (k === 'shText') return isShape() ? selected.getAttr('sh').color : '#111111';
+  if (k === 'shCheck') return isShape() ? selected.getAttr('sh').check : '#f2b500';
   return isText() ? selected.getAttr('st')[k] : DEFAULT_STYLE[k];
 }
 function applyColor(k, c) {
   if (k === 'bg') { checkpointSoon(); bg.fill(c); refreshPlates(); layer.batchDraw(); }
-  else if (k === 'shFill') { setShape({ fill: c, fillOn: true }); syncShapeControls(); }
+  else if (k === 'shFill') { setShape({ fill: c, fillOn: true }); syncShapeControls(); if (isData()) S.setSeg($('tblFill'), 'on'); }
+  else if (k === 'shText') { setShape({ color: c }); syncSwatches(); }
+  else if (k === 'shCheck') { setShape({ check: c }); syncSwatches(); }
+  else if (k === 'shLine') { setShape({ stroke: c }); syncSwatches(); }
   else if (k === 'shStroke') { setShape(Object.assign({ stroke: c }, isShape() && !selected.getAttr('sh').strokeW ? { strokeW: 4 } : {})); syncShapeControls(); }
   else {
     const patch = { [k]: c };
@@ -970,7 +1101,7 @@ const isItem = n => n.hasName('textItem') || n.hasName('photo') || n.hasName('im
 function layerName(n) {
   if (n.hasName('photo')) return '🖼 Фон-фото';
   if (n.hasName('imgItem')) return '🏞 Картинка';
-  if (n.hasName('shapeItem')) return ({ rect: '▭ Прямоугольник', ellipse: '◯ Круг', line: '— Линия' })[n.getAttr('sh').kind] || '▭ Фигура';
+  if (n.hasName('shapeItem')) return ({ rect: '▭ Прямоугольник', ellipse: '◯ Круг', line: '— Линия', table: '▦ Таблица', checklist: '☑ Чек-лист' })[n.getAttr('sh').kind] || '▭ Фигура';
   return 'T  ' + (n.getAttr('textValue') || '').replace(/\n/g, ' ').slice(0, 26);
 }
 function renderLayers() {
