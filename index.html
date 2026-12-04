@@ -38,31 +38,96 @@
     <section data-panel="text">
       <div class="empty" id="textEmpty">
         <button class="btn primary" id="addTextBtn2">+ Добавить текст</button>
-        <p class="hint">Нажмите на текст на слайде, чтобы его редактировать</p>
+        <div class="presets" id="presetsEmpty"></div>
+        <p class="hint">Нажмите на текст на слайде, чтобы его редактировать.<br>Пресет выше сразу создаст текст в этом стиле.</p>
+        <div class="fontsBox"></div>
       </div>
       <div id="textControls">
         <textarea id="textInput" rows="2"></textarea>
-        <div class="row">
-          <select id="fontSelect"></select>
-          <button class="btn icon" id="boldBtn"><b>Ж</b></button>
+        <div class="row seg tabs" id="textTabs">
+          <button data-v="main" class="on">Текст</button>
+          <button data-v="style">Цвет</button>
+          <button data-v="fx">Эффекты</button>
+          <button data-v="presets">Пресеты</button>
         </div>
-        <div class="row seg" id="alignSeg">
-          <button data-v="left">По левому</button>
-          <button data-v="center" class="on">По центру</button>
-          <button data-v="right">По правому</button>
+
+        <div data-sub="main">
+          <div class="row">
+            <select data-k="fontFamily" id="fontSelect"></select>
+            <button class="btn icon" data-toggle="bold"><b>Ж</b></button>
+            <button class="btn icon" data-toggle="italic"><i>К</i></button>
+          </div>
+          <div class="row seg" data-k="align">
+            <button data-v="left">Слева</button>
+            <button data-v="center">По центру</button>
+            <button data-v="right">Справа</button>
+          </div>
+          <label class="slider"><span>Размер</span><input type="range" data-k="size" min="20" max="320"><output></output></label>
+          <label class="slider"><span>Межстрочный</span><input type="range" data-k="lineHeight" data-div="100" min="70" max="220"><output></output></label>
+          <label class="slider"><span>Межбуквенный</span><input type="range" data-k="spacing" min="-10" max="60"><output></output></label>
+          <div class="fontsBox"></div>
         </div>
-        <label class="slider"><span>Размер</span><input id="sizeRange" type="range" min="20" max="320" value="96"><output id="sizeOut">96</output></label>
-        <div class="row swatches" id="colorRow">
-          <input type="color" id="colorInput" value="#ffffff">
+
+        <div data-sub="style">
+          <div class="row seg" data-k="fillType">
+            <button data-v="color">Цвет</button>
+            <button data-v="gradient">Градиент</button>
+            <button data-v="none">Без заливки</button>
+          </div>
+          <div class="row swatches" data-swatch="color"><input type="color" data-k="color"></div>
+          <div class="when-grad">
+            <div class="row swatches" data-swatch="color2"><span class="lbl">2-й цвет</span><input type="color" data-k="color2"></div>
+            <div class="row seg" data-k="gradDir">
+              <button data-v="v">Сверху вниз</button>
+              <button data-v="h">Слева направо</button>
+            </div>
+          </div>
+          <label class="slider"><span>Прозрачность</span><input type="range" data-k="opacity" data-div="100" min="5" max="100"><output></output></label>
+          <label class="slider"><span>Обводка</span><input type="range" data-k="strokeW" min="0" max="24"><output></output></label>
+          <div class="row swatches" data-swatch="strokeColor"><span class="lbl">Цвет обводки</span><input type="color" data-k="strokeColor"></div>
         </div>
-        <label class="slider"><span>Тень</span><input id="shadowRange" type="range" min="0" max="60" value="0"><output id="shadowOut">0</output></label>
-        <label class="slider"><span>Прозрачность</span><input id="opacityRange" type="range" min="10" max="100" value="100"><output id="opacityOut">100</output></label>
-        <div class="row">
-          <button class="btn" id="addTextBtn">+ Ещё текст</button>
+
+        <div data-sub="fx">
+          <h4>Тень и свечение</h4>
+          <label class="slider"><span>Мягкость</span><input type="range" data-k="shadow" min="0" max="80"><output></output></label>
+          <label class="slider"><span>Смещение</span><input type="range" data-k="shadowDist" min="0" max="40"><output></output></label>
+          <label class="slider"><span>Сила</span><input type="range" data-k="shadowOpacity" data-div="100" min="0" max="100"><output></output></label>
+          <div class="row swatches" data-swatch="shadowColor"><span class="lbl">Цвет</span><input type="color" data-k="shadowColor"></div>
+          <div class="row">
+            <button class="btn" id="glowBtn">✨ Свечение</button>
+            <button class="btn" id="shadowBtn">Обычная тень</button>
+            <button class="btn" id="noShadowBtn">Без тени</button>
+          </div>
+          <h4>Размытие текста</h4>
+          <label class="slider"><span>Размытие</span><input type="range" data-k="blur" min="0" max="40"><output></output></label>
+          <h4>Плашка под текстом</h4>
+          <div class="row seg" data-k="plate">
+            <button data-v="false">Нет</button>
+            <button data-v="true">Есть</button>
+          </div>
+          <div class="when-plate">
+            <div class="row swatches" data-swatch="plateColor"><input type="color" data-k="plateColor"></div>
+            <label class="slider"><span>Прозрачность</span><input type="range" data-k="plateOpacity" data-div="100" min="5" max="100"><output></output></label>
+            <label class="slider"><span>Скругление</span><input type="range" data-k="plateRadius" min="0" max="100"><output></output></label>
+            <label class="slider"><span>Отступы</span><input type="range" data-k="platePad" min="6" max="90"><output></output></label>
+            <label class="slider"><span>Размытие фона</span><input type="range" data-k="plateBlur" min="0" max="40"><output></output></label>
+          </div>
+        </div>
+
+        <div data-sub="presets">
+          <div class="presets" id="presetsList"></div>
+          <button class="btn wide" id="savePresetBtn">+ Сохранить текущий стиль как пресет</button>
+          <p class="hint">Нажмите на пресет, чтобы применить его к выбранному тексту</p>
+        </div>
+
+        <div class="row actions">
+          <button class="btn" id="addTextBtn">+ Текст</button>
           <button class="btn" id="dupBtn">Копия</button>
+          <button class="btn" id="upBtn">Вверх</button>
           <button class="btn danger" id="delBtn">Удалить</button>
         </div>
       </div>
+      <input id="fontInput" type="file" multiple hidden>
     </section>
 
     <!-- Формат -->
