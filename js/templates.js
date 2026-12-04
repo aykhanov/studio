@@ -382,11 +382,6 @@ S.photoPlaceholder = (w, h) => {
   const r = g.createRadialGradient(w * 0.3, h * 0.3, 0, w * 0.3, h * 0.3, w * 0.8);
   r.addColorStop(0, 'rgba(255,240,220,0.55)'); r.addColorStop(1, 'rgba(255,240,220,0)');
   g.fillStyle = r; g.fillRect(0, 0, w, h);
-  // небольшой значок фото
-  g.strokeStyle = 'rgba(255,255,255,0.55)'; g.lineWidth = Math.max(2, Math.min(w, h) / 160);
-  const sz = Math.min(w, h) * 0.09, cx = w / 2, cy = h / 2;
-  g.strokeRect(cx - sz, cy - sz * 0.7, sz * 2, sz * 1.4);
-  g.beginPath(); g.arc(cx, cy, sz * 0.42, 0, Math.PI * 2); g.stroke();
   c.__placeholder = true;
   phCache[key] = c;
   return c;

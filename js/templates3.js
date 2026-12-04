@@ -14,7 +14,7 @@ const L = (text, y, st, left, width, extra) => T(text, y, Object.assign({ align:
 const R = (text, y, st, left, width, extra) => L(text, y, Object.assign({}, st, { align: 'right' }), left, width, extra);
 const C = (text, y, st, cx, width, extra) => T(text, y, st, Object.assign({ x: cx / 1080, w: width / 1080 }, extra || {}));
 const Sh = (kind, cx, cy, w, h, o) => Object.assign({ kind, cx, cy, w, h }, o || {});
-const Im = (cx, cy, w, h, rot) => ({ cx, cy, w, h, rot: rot || 0 });
+const Im = (cx, cy, w, h, rot, frame) => ({ cx, cy, w, h, rot: rot || 0, frame: frame || null });
 const fillPlate = (color, r = 6, pad = 12) => ({ plate: true, plateColor: color, plateOpacity: 1, plateRadius: r, platePad: pad });
 const outlinePlate = (color, r = 30, pad = 16, w = 2) => ({ plate: true, plateOpacity: 0, plateStroke: w, plateStrokeColor: color, plateRadius: r, platePad: pad });
 
@@ -30,10 +30,10 @@ const OUT = [];
     L((i + 1) + '//', y0 + i * gap, MONT({ size: 40, bold: true, color: K }), 70, 120),
     L(t, y0 + i * gap, H({ size: 30, color: '#333', lineHeight: 1.15 }), 200, 520)]).flat();
   const goal = (t, y) => [Sh('rect', 540, y, 940, 86, { fill: LIME, radius: 0 }), L(t, y, MONT({ size: 28, bold: true, color: K, lineHeight: 1.2 }), 100, 880)];
-  const frame = (cx, cy, rot) => Sh('rect', cx, cy, 300, 300, { fill: '#f7f2e8', rot, under: true });
+  const PF_FRAME = { c: '#f7f2e8', w: 26 };
   OUT.push({ id: 'caselime', section: SEC, name: 'Кейсы · лайм', fmt: 'post', slides: [
-    { bg: '#b8321c', photo: true, dark: 15, shapes: [frame(600, 0.47, 4), frame(430, 0.64, -4), frame(740, 0.65, 3), frame(330, 0.83, -3), frame(600, 0.84, 5), frame(860, 0.82, -4)],
-      images: [Im(600, 0.465, 268, 262, 4), Im(430, 0.635, 268, 262, -4), Im(740, 0.645, 268, 262, 3), Im(330, 0.825, 268, 262, -3), Im(600, 0.835, 268, 262, 5), Im(860, 0.815, 268, 262, -4)], texts: [...corners('#f3d2c8'),
+    { bg: '#b8321c', photo: true, dark: 15, 
+      images: [Im(600, 0.465, 276, 276, 4, PF_FRAME), Im(430, 0.635, 276, 276, -4, PF_FRAME), Im(740, 0.645, 276, 276, 3, PF_FRAME), Im(330, 0.825, 276, 276, -3, PF_FRAME), Im(600, 0.835, 276, 276, 5, PF_FRAME), Im(860, 0.815, 276, 276, -4, PF_FRAME)], texts: [...corners('#f3d2c8'),
       L('(4)', 0.18, PF({ size: 120, italic: true, color: '#ffffff' }), 70, 200),
       L('НОВОГОДНИЕ', 0.18, MONT({ size: 64, bold: true, color: K }, fillPlate(LIME, 0, 10)), 275, 760),
       L('ИДЕИ МАРКЕТИНГА', 0.25, MONT({ size: 64, bold: true, color: '#ffffff' }), 90, 940),

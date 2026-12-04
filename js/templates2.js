@@ -21,7 +21,7 @@ const L = (text, y, st, left, width, extra) => T(text, y, Object.assign({ align:
 const R = (text, y, st, left, width, extra) => L(text, y, Object.assign({}, st, { align: 'right' }), left, width, extra);
 const C = (text, y, st, cx, width, extra) => T(text, y, st, Object.assign({ x: cx / 1080, w: width / 1080 }, extra || {}));
 const Sh = (kind, cx, cy, w, h, o) => Object.assign({ kind, cx, cy, w, h }, o || {});
-const Im = (cx, cy, w, h, rot) => ({ cx, cy, w, h, rot: rot || 0 });
+const Im = (cx, cy, w, h, rot, frame) => ({ cx, cy, w, h, rot: rot || 0, frame: frame || null });
 const outlinePlate = (color, r = 30, pad = 16, w = 2) => ({ plate: true, plateOpacity: 0, plateStroke: w, plateStrokeColor: color, plateRadius: r, platePad: pad });
 const fillPlate = (color, r = 6, pad = 12) => ({ plate: true, plateColor: color, plateOpacity: 1, plateRadius: r, platePad: pad });
 
@@ -94,9 +94,9 @@ const CAR = [];
     ...[0.2, 0.27, 0.34, 0.62, 0.69, 0.76].map(y => Sh('ellipse', 118, y, 76, 40, { fillOn: false, strokeW: 9, stroke: '#c4c4c4' }))];
   const K = '#262422';
   CAR.push({ id: 'planner', section: SEC, name: 'Ежедневник · полароид', fmt: 'post', slides: [
-    { bg: '#0b0b0b', shapes: [...binder(), Sh('rect', 790, 0.245, 340, 400, { fill: '#fafafa', rot: 4, under: true }),
+    { bg: '#0b0b0b', shapes: [...binder(),
       Sh('line', 420, 0.252, 200, 3, { fill: K, rot: -4 }),
-      Sh('ellipse', 340, 0.86, 340, 140, { fillOn: false, strokeW: 3, stroke: K, rot: -18 })], images: [Im(793, 0.226, 290, 300, 4)], texts: [
+      Sh('ellipse', 340, 0.86, 340, 140, { fillOn: false, strokeW: 3, stroke: K, rot: -18 })], images: [Im(790, 0.235, 300, 330, 4, { c: '#fafafa', w: 26 })], texts: [
       C('📎', 0.09, SY({ size: 70 }), 930, 120, { rot: 20 }),
       L('Это Имя', 0.225, H({ size: 46, color: K }), 310, 300),
       L('@ваш_ник', 0.275, CAV({ size: 32, color: K }), 310, 300),
@@ -111,7 +111,7 @@ const CAR = [];
         C('✓', 0.335 + i * 0.105, CAV({ size: 64, bold: true, color: '#8a5a3c' }), 266, 80),
         L(t, 0.34 + i * 0.105, H({ size: 34, color: K }), 320, 620)]).flat(),
       L('сохрани, пригодится ♡', 0.88, CAV({ size: 44, color: K }), 520, 420, { rot: -4 }) ] },
-    { bg: '#0b0b0b', shapes: [...binder(), Sh('rect', 640, 0.62, 520, 590, { fill: '#fafafa', rot: -3, under: true }), Sh('rect', 640, 0.245, 520, 70, { fill: '#f3e7a0', rot: 2, under: true })], images: [Im(636, 0.6, 450, 460, -3)], texts: [
+    { bg: '#0b0b0b', shapes: [...binder(), Sh('rect', 640, 0.245, 520, 70, { fill: '#f3e7a0', rot: 2, under: true })], images: [Im(640, 0.615, 470, 520, -3, { c: '#fafafa', w: 30 })], texts: [
       C('Хотите так же?', 0.15, H({ size: 60, bold: true, color: K, spacing: -1 }), 600, 760),
       C('пишите «бренд» в директ', 0.245, H({ size: 32, color: K }), 640, 500, { rot: 2 }),
       C('это может быть\nваш проект →', 0.88, CAV({ size: 46, color: K, lineHeight: 0.9 }), 640, 520, { rot: -3 }) ] },

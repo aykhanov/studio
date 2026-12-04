@@ -187,13 +187,14 @@ function createTextItem(st, text, pos, L = layer, f = fmt) {
   renderItem(g, L === layer);
   return g;
 }
+function caseText(t, c) { return c === 'upper' ? t.toLocaleUpperCase('ru') : c === 'lower' ? t.toLocaleLowerCase('ru') : t; }
 function renderItem(g, main = true) {
   const st = g.getAttr('st'), txt = g.findOne('.txt'), plate = g.findOne('.plate');
   const boxW = g.getAttr('boxW');
   const pad = st.plate ? st.platePad : 10;
   txt.clearCache();
   txt.setAttrs({
-    text: g.getAttr('textValue') || ' ', width: boxW, padding: pad,
+    text: caseText(g.getAttr('textValue') || ' ', st.tcase), width: boxW, padding: pad,
     fontFamily: st.fontFamily, fontSize: st.size, lineHeight: st.lineHeight, letterSpacing: st.spacing,
     fontStyle: [st.italic ? 'italic' : '', st.bold ? 'bold' : ''].join(' ').trim() || 'normal',
     align: st.align, opacity: st.opacity,
@@ -265,8 +266,16 @@ function createImageItem(c, pos, L = layer, f = fmt) {
   const n = new Konva.Image({ image: c, width: c.width, height: c.height, offsetX: c.width / 2, offsetY: c.height / 2,
     x: pos ? pos.x : f.w / 2, y: pos ? pos.y : f.h / 2, scaleX: sc, scaleY: sc, rotation: pos && pos.rotation || 0, draggable: L === layer, name: 'imgItem' });
   L.add(n);
-  if (L === layer) { n.on('dragstart transformstart', () => checkpoint()); tr.moveToTop(); }
+  if (pos && pos.frame) n.setAttr('frame', pos.frame);
+  applyFrame(n);
+  if (L === layer) { n.on('dragstart transformstart', () => checkpoint()); n.on('transformend', () => { applyFrame(n); layer.batchDraw(); }); tr.moveToTop(); }
   return n;
+}
+// рамка фото: часть самого слоя, двигается и поворачивается вместе с фото
+function applyFrame(n) {
+  const fr = n.getAttr('frame');
+  if (fr && fr.w) { n.setAttrs({ stroke: fr.c, strokeWidth: fr.w / Math.abs(n.scaleX() || 1), strokeEnabled: true, lineJoin: 'miter' }); }
+  else n.strokeEnabled(false);
 }
 function setLocked(n, v) {
   n.setAttr('locked', !!v);
@@ -398,7 +407,7 @@ stage.on('touchmove', e => {
 stage.on('touchend touchcancel', e => {
   if (pinch && e.evt.touches.length < 2) {
     pinch.n.draggable(true);
-    if (pinch.n.hasName('shapeItem')) pinch.n.fire('transformend');
+    if (pinch.n.hasName('shapeItem') || pinch.n.hasName('imgItem')) pinch.n.fire('transformend');
     if (!pinch.n.hasName('textItem')) refreshPlates();
     pinch = null;
   }
@@ -471,6 +480,23 @@ $$('.toolrow button[data-tool]').forEach(b => b.addEventListener('click', () => 
   if (t === 'paste') { pasteFromClipboard(); return; }
   if (t === 'imgcut') { runFxOn('cutout'); return; }
   if (t === 'imgreplace') { replaceImage(); return; }
+  if (t === 'case') {
+    if (!isText()) return;
+    const order = ['none', 'upper', 'lower'], c = selected.getAttr('st').tcase || 'none', nx = order[(order.indexOf(c) + 1) % 3];
+    setStyle({ tcase: nx });
+    S.toast(nx === 'upper' ? 'ВСЕ БОЛЬШИЕ' : nx === 'lower' ? 'все маленькие' : 'Как написано');
+    return;
+  }
+  if (t === 'frame') {
+    if (!isImg()) return;
+    checkpoint();
+    const fr = selected.getAttr('frame'), opts = [null, { c: '#ffffff', w: 22 }, { c: '#f7f2e8', w: 22 }, { c: '#111111', w: 14 }];
+    const i = opts.findIndex(o => (o && o.c) === (fr && fr.c));
+    const nx = opts[(i + 1) % opts.length];
+    selected.setAttr('frame', nx); applyFrame(selected); layer.batchDraw(); saveThumbSoon();
+    S.toast(nx ? 'Рамка' : 'Без рамки');
+    return;
+  }
   if (t === 'done') { select(null); closeSheet(); return; }
   openSheet(t);
 }));
@@ -593,7 +619,7 @@ function dupItem() {
   checkpoint();
   const s = selected; let n;
   if (isShape()) n = createShapeItem(clone(s.getAttr('sh')), { x: s.x() + 40, y: s.y() + 40, rotation: s.rotation() });
-  else n = createImageItem(s.image(), { x: s.x() + 40, y: s.y() + 40, scale: s.scaleX(), rotation: s.rotation() });
+  else n = createImageItem(s.image(), { x: s.x() + 40, y: s.y() + 40, scale: s.scaleX(), rotation: s.rotation(), frame: s.getAttr('frame') });
   select(n);
 }
 function delItem() {
@@ -670,6 +696,7 @@ function placeTA() {
     width: (g.getAttr('boxW') * sc) + 'px', padding: pad + 'px',
     fontFamily: st.fontFamily, fontSize: (st.size * sc) + 'px', lineHeight: st.lineHeight,
     letterSpacing: (st.spacing * sc) + 'px', fontWeight: st.bold ? '700' : '400', fontStyle: st.italic ? 'italic' : 'normal',
+    textTransform: st.tcase === 'upper' ? 'uppercase' : st.tcase === 'lower' ? 'lowercase' : 'none',
     textAlign: st.align, color: st.fillType === 'none' ? st.strokeColor : st.color,
     transform: `rotate(${g.getAbsoluteRotation()}deg)`,
   });
@@ -1021,7 +1048,7 @@ async function replaceImage() {
   const c = S.canvas(w * k, h * k);
   c.getContext('2d').drawImage(pic, (pic.width - w) / 2, (pic.height - h) / 2, w, h, 0, 0, c.width, c.height);
   const sc = n.scaleX() * c0.width / c.width;
-  n.image(c); n.setAttrs({ width: c.width, height: c.height, offsetX: c.width / 2, offsetY: c.height / 2, scaleX: sc, scaleY: sc });
+  n.image(c); n.setAttrs({ width: c.width, height: c.height, offsetX: c.width / 2, offsetY: c.height / 2, scaleX: sc, scaleY: sc }); applyFrame(n);
   select(n); layer.batchDraw(); saveThumbSoon();
 }
 async function pasteFromClipboard() {
@@ -1058,7 +1085,7 @@ function snapshot(withThumb = true) {
   layer.getChildren(isItem).forEach(n => {
     const z = n.zIndex(), lk = isLocked(n);
     if (n.hasName('textItem')) texts.push({ st: clone(n.getAttr('st')), text: n.getAttr('textValue'), boxW: n.getAttr('boxW'), x: n.x(), y: n.y(), scale: n.scaleX(), rotation: n.rotation(), z, locked: lk });
-    else if (n.hasName('imgItem')) images.push({ src: n.image(), x: n.x(), y: n.y(), scale: n.scaleX(), rotation: n.rotation(), z, locked: lk });
+    else if (n.hasName('imgItem')) images.push({ src: n.image(), x: n.x(), y: n.y(), scale: n.scaleX(), rotation: n.rotation(), frame: n.getAttr('frame') || null, z, locked: lk });
     else if (n.hasName('shapeItem')) shapes.push({ sh: clone(n.getAttr('sh')), x: n.x(), y: n.y(), rotation: n.rotation(), z, locked: lk });
   });
   return {
@@ -1088,7 +1115,7 @@ function restore(s, index) {
   all.forEach(({ t, x }) => {
     let n;
     if (t === 'shape') n = createShapeItem(x.sh, { x: x.x, y: x.y, rotation: x.rotation });
-    else if (t === 'img') { if (!x.src) return; n = createImageItem(x.src, { x: x.x, y: x.y, scale: x.scale, rotation: x.rotation }); }
+    else if (t === 'img') { if (!x.src) return; n = createImageItem(x.src, { x: x.x, y: x.y, scale: x.scale, rotation: x.rotation, frame: x.frame }); }
     else { n = createTextItem(x.st, x.text, { x: x.x, y: x.y, boxW: x.boxW }); n.scale({ x: x.scale || 1, y: x.scale || 1 }); n.rotation(x.rotation || 0); renderItem(n); }
     if (x.locked) setLocked(n, true);
   });
@@ -1205,7 +1232,7 @@ function shapeFromDef(d, f = fmt) {
   return { sh: { kind: d.kind || 'rect', w: d.w, h: d.h, fill: d.fill || '#ffffff', fillOn: d.fillOn !== undefined ? d.fillOn : !!d.fill, stroke: d.stroke || '#111111', strokeW: d.strokeW || 0, radius: d.radius || 0, opacity: d.opacity == null ? 1 : d.opacity }, x: d.cx == null ? f.w / 2 : d.cx, y: d.cy * f.h, rotation: d.rot || 0 };
 }
 function imageFromDef(d, f = fmt) {
-  return { src: S.photoPlaceholder(Math.round(d.w), Math.round(d.h)), x: d.cx == null ? f.w / 2 : d.cx, y: d.cy * f.h, scale: 1, rotation: d.rot || 0 };
+  return { src: S.photoPlaceholder(Math.round(d.w), Math.round(d.h)), x: d.cx == null ? f.w / 2 : d.cx, y: d.cy * f.h, scale: 1, rotation: d.rot || 0, frame: d.frame || null };
 }
 function slideFromDef(d, f) {
   const ph = S.photoPlaceholder(f.w, f.h);
@@ -1310,7 +1337,7 @@ function signature() {
   return JSON.stringify({ f: fmtKey, n: numbering, name: project.name, s: slides.map((s, i) => {
     const x = i === cur ? snapshot(false) : s;
     if (!x) return null;
-    return { bg: x.bgColor, d: x.dark, dm: x.darkMode, t: x.texts, sh: x.shapes, im: (x.images || []).map(o => [cid(o.src), o.x, o.y, o.scale, o.rotation, o.z, o.locked]), p: x.photo ? { i: cid(x.photo.src), o: cid(x.photo.orig), a: x.photo.attrs, l: x.photo.locked } : null };
+    return { bg: x.bgColor, d: x.dark, dm: x.darkMode, t: x.texts, sh: x.shapes, im: (x.images || []).map(o => [cid(o.src), o.x, o.y, o.scale, o.rotation, o.z, o.locked, o.frame && o.frame.c]), p: x.photo ? { i: cid(x.photo.src), o: cid(x.photo.orig), a: x.photo.attrs, l: x.photo.locked } : null };
   }) });
 }
 const bufCache = new WeakMap();
@@ -1324,7 +1351,7 @@ async function serialize() {
   const images = {}, out = [];
   const imgRef = async c => {
     if (!c) return null;
-    if (c.__placeholder) return 'ph';
+    if (c.__placeholder) return 'ph:' + c.width + 'x' + c.height;
     const id = cid(c);
     if (!images[id]) images[id] = await canvasBuf(c);
     return id;
@@ -1372,7 +1399,7 @@ async function openProject(id) {
     const f = getFmt(full.format);
     const imgs = {};
     for (const [k, buf] of Object.entries(full.images || {})) imgs[k] = await bufToCanvas(buf, full.v === 2 ? 'image/png' : 'image/jpeg');
-    const ref = r => r === 'ph' ? S.photoPlaceholder(f.w, f.h) : (r && imgs[r]) || null;
+    const ref = r => { if (r === 'ph') return S.photoPlaceholder(f.w, f.h); const m = /^ph:(\d+)x(\d+)$/.exec(r || ''); if (m) return S.photoPlaceholder(+m[1], +m[2]); return (r && imgs[r]) || null; };
     const list = (full.slides || []).map(o => {
       if (!o) return null;
       const s = { bgColor: o.bgColor, dark: o.dark || 0, darkMode: o.darkMode || 'all', texts: o.texts || [], shapes: o.shapes || [], thumb: o.thumb };
@@ -1445,7 +1472,7 @@ S.renderTemplateThumb = (tpl, width = 260) => {
   }
   const sd = slideFromDef(d, f);
   [...sd.images.map(x => ['i', x]), ...sd.shapes.map(x => ['s', x]), ...sd.texts.map(x => ['t', x])].sort((a, b) => a[1].z - b[1].z).forEach(([k, x]) => {
-    if (k === 'i') createImageItem(x.src, { x: x.x, y: x.y, scale: 1, rotation: x.rotation }, L, f);
+    if (k === 'i') createImageItem(x.src, { x: x.x, y: x.y, scale: 1, rotation: x.rotation, frame: x.frame }, L, f);
     else if (k === 's') createShapeItem(x.sh, { x: x.x, y: x.y, rotation: x.rotation }, L, f);
     else { const g = createTextItem(x.st, x.text, { x: x.x, y: x.y, boxW: x.boxW }, L, f); if (x.rotation) g.rotation(x.rotation); }
   });
