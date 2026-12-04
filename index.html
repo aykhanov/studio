@@ -22,6 +22,10 @@
   <div id="panel">
     <!-- Фото -->
     <section data-panel="slides">
+      <div class="row projRow">
+        <button class="btn" id="openProjects">📁 Проекты</button>
+        <span id="saveStatus"></span>
+      </div>
       <div class="row">
         <button class="btn" id="slideAdd">+ Слайд</button>
         <button class="btn" id="slideDup">Копия</button>
@@ -216,7 +220,7 @@
     <button data-tool="photo" class="on"><span>🖼</span>Фото</button>
     <button data-tool="text"><span>Aa</span>Текст</button>
     <button data-tool="format"><span>▭</span>Формат</button>
-    <button id="exportBtn" class="accent"><span>⤓</span>Сохранить</button>
+    <button id="exportBtn" class="accent"><span>⤓</span>В Фото</button>
   </nav>
 </div>
 
@@ -251,6 +255,22 @@
   </div>
 </div>
 <div id="toast" hidden></div>
+
+<div id="projects" hidden>
+  <div class="pmInner">
+    <div class="row pmHead"><b>Проекты</b><button class="btn" id="pmClose">Закрыть</button></div>
+    <label class="pmLbl">Название открытого проекта</label>
+    <div class="row"><input id="pmName" autocomplete="off"><button class="btn primary" id="pmNew">+ Новый</button></div>
+    <p class="hint">Всё сохраняется само, каждые несколько секунд. Нажмите на проект, чтобы открыть.</p>
+    <div id="pmList"></div>
+    <h4>Резервная копия</h4>
+    <div class="row">
+      <button class="btn" id="bkExport">Сохранить копию всего</button>
+      <label class="btn file">Восстановить<input type="file" id="bkImport" hidden></label>
+    </div>
+    <p class="hint">В копии — все проекты, шрифты, пресеты и избранные цвета. Сохраните файл в «Файлы» или отправьте себе в Telegram — пригодится при смене телефона.</p>
+  </div>
+</div>
 
 <script src="vendor/konva.min.js"></script>
 <script src="vendor/stackblur.min.js"></script>

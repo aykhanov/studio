@@ -1,6 +1,6 @@
 (() => {
 'use strict';
-const VERSION = '0.7';
+const VERSION = '0.8';
 
 Konva.hitOnDragEnabled = true;
 Konva.captureTouchEventsEnabled = true;
@@ -15,24 +15,31 @@ const clone = o => JSON.parse(JSON.stringify(o));
 const idb = (() => {
   let dbp;
   const db = () => dbp || (dbp = new Promise((res, rej) => {
-    const r = indexedDB.open('studio', 1);
-    r.onupgradeneeded = () => r.result.createObjectStore('fonts', { keyPath: 'name' });
+    const r = indexedDB.open('studio', 2);
+    r.onupgradeneeded = () => {
+      const d = r.result;
+      if (!d.objectStoreNames.contains('fonts')) d.createObjectStore('fonts', { keyPath: 'name' });
+      if (!d.objectStoreNames.contains('projects')) d.createObjectStore('projects', { keyPath: 'id' });
+      if (!d.objectStoreNames.contains('pmeta')) d.createObjectStore('pmeta', { keyPath: 'id' });
+    };
     r.onsuccess = () => res(r.result);
     r.onerror = () => rej(r.error);
   }));
-  const run = async (mode, fn) => {
+  const run = async (store, mode, fn) => {
     const d = await db();
     return new Promise((res, rej) => {
-      const t = d.transaction('fonts', mode);
-      const req = fn(t.objectStore('fonts'));
+      const t = d.transaction(store, mode);
+      const req = fn(t.objectStore(store));
       t.oncomplete = () => res(req && req.result);
       t.onerror = () => rej(t.error);
+      t.onabort = () => rej(t.error);
     });
   };
   return {
-    all: () => run('readonly', s => s.getAll()),
-    put: o => run('readwrite', s => s.put(o)),
-    del: n => run('readwrite', s => s.delete(n)),
+    all: (st = 'fonts') => run(st, 'readonly', s => s.getAll()),
+    get: (k, st = 'fonts') => run(st, 'readonly', s => s.get(k)),
+    put: (o, st = 'fonts') => run(st, 'readwrite', s => s.put(o)),
+    del: (k, st = 'fonts') => run(st, 'readwrite', s => s.delete(k)),
   };
 })();
 
@@ -292,7 +299,8 @@ function getMask(e) {
 }
 // контекст маски, в котором можно рисовать в координатах слайда
 function maskCtx(e) {
-  const g = getMask(e).getContext('2d');
+  const mk = getMask(e); mk.__v = (mk.__v || 0) + 1;
+  const g = mk.getContext('2d');
   const inv = photo.getTransform().copy().invert().m;
   g.setTransform(MASK_K, 0, 0, MASK_K, 0, 0);
   g.transform(inv[0], inv[1], inv[2], inv[3], inv[4], inv[5]);
@@ -513,7 +521,7 @@ function undoLast() {
   const h = photoLocal.history.pop();
   if (!h) return false;
   if (!h.had) delete photoLocal.masks[h.e];
-  else { const m = getMask(h.e), g = m.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, m.width, m.height); g.drawImage(h.data, 0, 0); }
+  else { const m = getMask(h.e), g = m.getContext('2d'); m.__v = (m.__v || 0) + 1; g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, m.width, m.height); g.drawImage(h.data, 0, 0); }
   composePhoto();
   return true;
 }
@@ -1136,7 +1144,7 @@ function photoSnapshot() {
   return { src: srcFull, small: srcSmall, blurred: blurredFull, local: photoLocal,
     attrs: { x: photo.x(), y: photo.y(), scaleX: photo.scaleX(), scaleY: photo.scaleY(), rotation: photo.rotation() } };
 }
-function snapshot() {
+function snapshot(withThumb = true) {
   return {
     bgColor: bg.fill(), blur: state.blur, dark: state.dark, darkMode: state.darkMode,
     photo: photoSnapshot(),
@@ -1144,7 +1152,7 @@ function snapshot() {
       st: clone(g.getAttr('st')), text: g.getAttr('textValue'), boxW: g.getAttr('boxW'),
       x: g.x(), y: g.y(), scale: g.scaleX(), rotation: g.rotation(),
     })),
-    thumb: slideThumb(),
+    thumb: withThumb ? slideThumb() : null,
   };
 }
 function clearStage() {
@@ -1208,6 +1216,11 @@ function slideThumb() { return renderSlideCanvas(112 / fmt.h).toDataURL('image/j
 function renderBar() {
   const bar = $('slidesBar');
   bar.innerHTML = '';
+  const pb = document.createElement('button');
+  pb.type = 'button'; pb.className = 'add proj'; pb.innerHTML = '📁';
+  pb.title = 'Проекты';
+  pb.addEventListener('click', openProjects);
+  bar.appendChild(pb);
   slides.forEach((s, i) => {
     const b = document.createElement('button');
     b.type = 'button';
@@ -1334,6 +1347,7 @@ $('newCarousel').addEventListener('click', () => {
   const font = baseFont();
   const color = bg.fill();
   slides = ['cover', 'list', 'plate', 'fact', 'final'].map(n => templateSlide(n, font, { bgColor: color, blur: 0, photo: null }));
+  slides.forEach((sl, i) => { restore(sl, i); sl.thumb = slideThumb(); });
   cur = 0;
   restore(slides[0]);
   renderBar();
@@ -1368,6 +1382,254 @@ $('fontAll').addEventListener('click', () => {
   restore(slides[cur]);
   renderBar();
   toast('Шрифт применён ко всем слайдам');
+});
+
+// ---------- Проекты: автосохранение, список, резервная копия ----------
+const newProjectMeta = () => ({ id: 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name: 'Проект ' + new Date().toLocaleDateString('ru-RU'), created: Date.now() });
+let project = newProjectMeta();
+let lastSig = '', saving = false, loadingProject = false;
+const canvasIds = new WeakMap(); let canvasSeq = 0;
+const cid = c => { if (!canvasIds.has(c)) canvasIds.set(c, 'c' + (++canvasSeq)); return canvasIds.get(c); };
+const fmtKey = () => (fmt === FORMATS.reel ? 'reel' : 'post');
+
+function structOf(s) {
+  if (!s) return null;
+  return {
+    bg: s.bgColor, b: s.blur, d: s.dark, dm: s.darkMode, t: s.texts,
+    p: s.photo ? { i: cid(s.photo.src), a: s.photo.attrs,
+      m: s.photo.local ? Object.entries(s.photo.local.masks).map(([k, m]) => k + ':' + cid(m) + ':' + (m.__v || 0)) : [],
+      st: s.photo.local ? s.photo.local.strength : null } : null,
+  };
+}
+function signature() {
+  return JSON.stringify({ f: fmtKey(), n: numbering, name: project.name,
+    s: slides.map((s, i) => structOf(i === cur ? snapshot(false) : s)) });
+}
+const bufCache = new WeakMap();
+function canvasBuf(c, type, q) {
+  const v = c.__v || 0, hit = bufCache.get(c);
+  if (hit && hit.v === v) return hit.p;
+  const p = new Promise(res => c.toBlob(b => res(b.arrayBuffer()), type, q));
+  bufCache.set(c, { v, p });
+  return p;
+}
+async function serializeProject() {
+  slides[cur] = snapshot(true);
+  const images = {};
+  const out = [];
+  for (const s of slides) {
+    if (!s) { out.push(null); continue; }
+    const o = { bgColor: s.bgColor, blur: s.blur || 0, dark: s.dark || 0, darkMode: s.darkMode || 'all', texts: s.texts || [], thumb: s.thumb || null };
+    if (s.photo) {
+      const id = cid(s.photo.src);
+      if (!images[id]) images[id] = await canvasBuf(s.photo.src, 'image/jpeg', 0.95);
+      const masks = {};
+      const L = s.photo.local;
+      if (L) for (const [k, m] of Object.entries(L.masks)) masks[k] = { w: m.width, h: m.height, buf: await canvasBuf(m, 'image/png') };
+      o.photo = { img: id, attrs: s.photo.attrs, strength: L ? L.strength : null, masks };
+    }
+    out.push(o);
+  }
+  const cover = (out[0] && out[0].thumb) || null;
+  return {
+    full: { id: project.id, format: fmtKey(), numbering, slides: out, images },
+    meta: { id: project.id, name: project.name, created: project.created, updated: Date.now(), count: out.length, cover },
+  };
+}
+function setSaveStatus(t) { const el = $('saveStatus'); if (el) el.textContent = t; }
+async function autosave(force) {
+  if (saving || loadingProject) return;
+  let sig;
+  try { sig = signature(); } catch (_) { return; }
+  if (!force && sig === lastSig) return;
+  saving = true;
+  try {
+    const { full, meta } = await serializeProject();
+    await idb.put(full, 'projects');
+    await idb.put(meta, 'pmeta');
+    lastSig = sig;
+    try { localStorage.setItem('studio.lastProject', project.id); } catch (_) {}
+    setSaveStatus('✓ сохранено ' + new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }));
+    renderBar();
+  } catch (e) {
+    setSaveStatus('⚠ не удалось сохранить');
+  }
+  saving = false;
+}
+setInterval(() => { if (!drawing && !pinch && !vp) autosave(); }, 4000);
+document.addEventListener('visibilitychange', () => { if (document.hidden) autosave(); });
+window.addEventListener('pagehide', () => autosave());
+
+async function bufToCanvas(buf, type) {
+  const img = await loadImage(new Blob([buf], { type }));
+  const c = document.createElement('canvas');
+  c.width = img.naturalWidth; c.height = img.naturalHeight;
+  c.getContext('2d').drawImage(img, 0, 0);
+  return c;
+}
+async function openProject(id) {
+  const full = await idb.get(id, 'projects');
+  const meta = await idb.get(id, 'pmeta');
+  if (!full || !meta) { toast('Проект не найден'); return false; }
+  loadingProject = true;
+  try {
+    const imgs = {};
+    for (const [k, buf] of Object.entries(full.images || {})) {
+      const c = await bufToCanvas(buf, 'image/jpeg');
+      imgs[k] = { src: c, small: scaledCanvas(c, 700) };
+    }
+    const list = [];
+    for (const o of full.slides || []) {
+      if (!o) { list.push(null); continue; }
+      const s = { bgColor: o.bgColor, blur: o.blur, dark: o.dark, darkMode: o.darkMode, texts: o.texts, thumb: o.thumb };
+      if (o.photo && imgs[o.photo.img]) {
+        const L = newLocal();
+        if (o.photo.strength) L.strength = o.photo.strength;
+        for (const [k, m] of Object.entries(o.photo.masks || {})) {
+          const mc = await bufToCanvas(m.buf, 'image/png');
+          const c = document.createElement('canvas'); c.width = m.w; c.height = m.h;
+          c.getContext('2d').drawImage(mc, 0, 0, m.w, m.h);
+          L.masks[k] = c;
+        }
+        s.photo = { src: imgs[o.photo.img].src, small: imgs[o.photo.img].small, blurred: null, local: L, attrs: o.photo.attrs };
+      }
+      list.push(s);
+    }
+    project = { id: meta.id, name: meta.name, created: meta.created };
+    fmt = FORMATS[full.format] || FORMATS.post;
+    setSeg($('formatSeg'), fmtKey());
+    bg.size({ width: fmt.w, height: fmt.h });
+    numbering = !!full.numbering;
+    setSeg($('numberingSeg'), numbering ? 'on' : 'off');
+    slides = list.length ? list : [null];
+    cur = 0;
+    restore(slides[0]);
+    fit();
+    renderBar();
+    lastSig = signature();
+    try { localStorage.setItem('studio.lastProject', project.id); } catch (_) {}
+    setSaveStatus('✓ открыт');
+  } finally { loadingProject = false; }
+  return true;
+}
+function startNewProject() {
+  project = newProjectMeta();
+  slides = [null]; cur = 0;
+  restore({ bgColor: '#1c1c1e' });
+  renderBar();
+  lastSig = signature();
+  setSaveStatus('новый проект');
+}
+
+// Окно проектов
+async function renderProjects() {
+  $('pmName').value = project.name;
+  const metas = ((await idb.all('pmeta')) || []).sort((a, b) => b.updated - a.updated);
+  const box = $('pmList'); box.innerHTML = '';
+  if (!metas.length) { box.innerHTML = '<p class="hint">Пока нет сохранённых проектов</p>'; return; }
+  metas.forEach(m => {
+    const row = document.createElement('div');
+    row.className = 'pmItem' + (m.id === project.id ? ' on' : '');
+    const img = document.createElement('img'); if (m.cover) img.src = m.cover;
+    const info = document.createElement('div'); info.className = 'pmInfo';
+    const d = new Date(m.updated);
+    info.innerHTML = `<b></b><small>${m.count} слайд(ов) · ${d.toLocaleDateString('ru-RU')} ${d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}</small>`;
+    info.querySelector('b').textContent = m.name + (m.id === project.id ? ' — открыт' : '');
+    const acts = document.createElement('div'); acts.className = 'pmActs';
+    const dup = document.createElement('button'); dup.className = 'btn'; dup.textContent = 'Копия';
+    const del = document.createElement('button'); del.className = 'btn danger'; del.textContent = 'Удалить';
+    acts.append(dup, del);
+    row.append(img, info, acts);
+    const open = async () => {
+      if (m.id === project.id) { $('projects').hidden = true; return; }
+      await autosave();
+      $('projects').hidden = true;
+      toast('Открываю…', 1200);
+      await openProject(m.id);
+    };
+    img.addEventListener('click', open); info.addEventListener('click', open);
+    dup.addEventListener('click', async () => {
+      if (m.id === project.id) await autosave(true);
+      const full = await idb.get(m.id, 'projects'), meta = await idb.get(m.id, 'pmeta');
+      const nid = newProjectMeta().id;
+      await idb.put(Object.assign({}, full, { id: nid }), 'projects');
+      await idb.put(Object.assign({}, meta, { id: nid, name: meta.name + ' (копия)', updated: Date.now(), created: Date.now() }), 'pmeta');
+      renderProjects();
+    });
+    del.addEventListener('click', async () => {
+      if (!confirm(`Удалить проект «${m.name}»? Это нельзя отменить.`)) return;
+      await idb.del(m.id, 'projects'); await idb.del(m.id, 'pmeta');
+      if (m.id === project.id) startNewProject();
+      renderProjects();
+    });
+    box.appendChild(row);
+  });
+}
+function openProjects() { autosave(); renderProjects(); $('projects').hidden = false; }
+$('pmClose').addEventListener('click', () => { $('projects').hidden = true; });
+$('pmName').addEventListener('change', () => {
+  project.name = $('pmName').value.trim() || project.name;
+  autosave(true).then(renderProjects);
+});
+$('pmNew').addEventListener('click', async () => {
+  await autosave();
+  startNewProject();
+  $('projects').hidden = true;
+  toast('Новый проект');
+});
+$('openProjects').addEventListener('click', openProjects);
+
+// Резервная копия
+const b64 = buf => { const u = new Uint8Array(buf); let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); };
+const unb64 = str => { const s = atob(str), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u.buffer; };
+function packBufs(o) {
+  if (o instanceof ArrayBuffer) return { __b64: b64(o) };
+  if (Array.isArray(o)) return o.map(packBufs);
+  if (o && typeof o === 'object') { const r = {}; for (const k in o) r[k] = packBufs(o[k]); return r; }
+  return o;
+}
+function unpackBufs(o) {
+  if (Array.isArray(o)) return o.map(unpackBufs);
+  if (o && typeof o === 'object') { if ('__b64' in o) return unb64(o.__b64); const r = {}; for (const k in o) r[k] = unpackBufs(o[k]); return r; }
+  return o;
+}
+$('bkExport').addEventListener('click', async () => {
+  await autosave(true);
+  toast('Готовлю копию…', 1500);
+  const data = {
+    app: 'studio', version: 1, date: new Date().toISOString(),
+    projects: (await idb.all('projects')) || [], pmeta: (await idb.all('pmeta')) || [],
+    fonts: (await idb.all('fonts')) || [], presets: userPresets, favColors,
+  };
+  const blob = new Blob([JSON.stringify(packBufs(data))], { type: 'application/json' });
+  const file = new File([blob], `studio-backup-${new Date().toISOString().slice(0, 10)}.json`, { type: 'application/json' });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file] }); return; } catch (e) { if (e.name === 'AbortError') return; }
+  }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = file.name;
+  document.body.appendChild(a); a.click(); a.remove();
+});
+$('bkImport').addEventListener('change', async e => {
+  const f = e.target.files[0]; e.target.value = '';
+  if (!f) return;
+  let data;
+  try { data = unpackBufs(JSON.parse(await f.text())); } catch (_) { alert('Это не файл резервной копии приложения'); return; }
+  if (!data || data.app !== 'studio') { alert('Это не файл резервной копии приложения'); return; }
+  if (!confirm(`Восстановить из копии от ${new Date(data.date).toLocaleDateString('ru-RU')}? Проекты из копии добавятся к текущим (с тем же названием — заменятся).`)) return;
+  for (const p of data.projects || []) await idb.put(p, 'projects');
+  for (const m of data.pmeta || []) await idb.put(m, 'pmeta');
+  for (const fo of data.fonts || []) {
+    await idb.put(fo, 'fonts');
+    if (!customFonts.includes(fo.name)) { try { await registerFont(fo.name, fo.data.slice(0)); customFonts.push(fo.name); } catch (_) {} }
+  }
+  customFonts.sort((a, b) => a.localeCompare(b));
+  (data.presets || []).forEach(p => { if (!userPresets.some(u => u.name === p.name)) userPresets.push(p); });
+  savePresets(userPresets); renderPresets();
+  (data.favColors || []).forEach(c => { if (!favColors.includes(c)) favColors.push(c); });
+  saveFav(); renderSwatchRows();
+  rebuildFontSelect(isText() ? selected.getAttr('st').fontFamily : null);
+  renderProjects();
+  toast('Копия восстановлена');
 });
 
 // ---------- Формат ----------
@@ -1449,7 +1711,14 @@ renderPresets();
 renderSwatchRows();
 fit();
 renderBar();
-loadSavedFonts();
+(async () => {
+  await loadSavedFonts();
+  let last = null;
+  try { last = localStorage.getItem('studio.lastProject'); } catch (_) {}
+  let ok = false;
+  if (last) { try { ok = await openProject(last); } catch (_) { ok = false; } }
+  if (!ok) startNewProject();
+})();
 window.__studio = { stage, layer, addText, select, get selected() { return selected; }, get slides() { return slides; }, get cur() { return cur; } };
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
