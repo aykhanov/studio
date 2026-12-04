@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Студия</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Студия">
+<meta name="theme-color" content="#000000">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <div id="canvasWrap"><div id="stage"></div></div>
+
+  <div id="panel">
+    <!-- Фото -->
+    <section data-panel="photo">
+      <div class="row">
+        <label class="btn primary file">Выбрать фото<input id="photoInput" type="file" accept="image/*" hidden></label>
+        <button class="btn" id="refitBtn">Вписать заново</button>
+      </div>
+      <label class="slider"><span>Размытие</span><input id="blurRange" type="range" min="0" max="100" value="0"><output id="blurOut">0</output></label>
+      <label class="slider"><span>Затемнение</span><input id="darkRange" type="range" min="0" max="100" value="0"><output id="darkOut">0</output></label>
+      <div class="row seg" id="darkMode">
+        <button class="on" data-v="all">Всё фото</button>
+        <button data-v="bottom">Градиент снизу</button>
+        <button data-v="top">Градиент сверху</button>
+      </div>
+    </section>
+
+    <!-- Текст -->
+    <section data-panel="text">
+      <div class="empty" id="textEmpty">
+        <button class="btn primary" id="addTextBtn2">+ Добавить текст</button>
+        <p class="hint">Нажмите на текст на слайде, чтобы его редактировать</p>
+      </div>
+      <div id="textControls">
+        <textarea id="textInput" rows="2"></textarea>
+        <div class="row">
+          <select id="fontSelect"></select>
+          <button class="btn icon" id="boldBtn"><b>Ж</b></button>
+        </div>
+        <div class="row seg" id="alignSeg">
+          <button data-v="left">По левому</button>
+          <button data-v="center" class="on">По центру</button>
+          <button data-v="right">По правому</button>
+        </div>
+        <label class="slider"><span>Размер</span><input id="sizeRange" type="range" min="20" max="320" value="96"><output id="sizeOut">96</output></label>
+        <div class="row swatches" id="colorRow">
+          <input type="color" id="colorInput" value="#ffffff">
+        </div>
+        <label class="slider"><span>Тень</span><input id="shadowRange" type="range" min="0" max="60" value="0"><output id="shadowOut">0</output></label>
+        <label class="slider"><span>Прозрачность</span><input id="opacityRange" type="range" min="10" max="100" value="100"><output id="opacityOut">100</output></label>
+        <div class="row">
+          <button class="btn" id="addTextBtn">+ Ещё текст</button>
+          <button class="btn" id="dupBtn">Копия</button>
+          <button class="btn danger" id="delBtn">Удалить</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Формат -->
+    <section data-panel="format">
+      <div class="row seg big" id="formatSeg">
+        <button data-v="post" class="on">Карусель<br><small>1080×1350</small></button>
+        <button data-v="reel">Обложка Reels<br><small>1080×1920</small></button>
+      </div>
+      <label class="slider"><span>Фон</span><input type="color" id="bgColor" value="#1c1c1e"></label>
+      <button class="btn danger wide" id="clearBtn">Очистить слайд</button>
+      <p class="hint" id="version"></p>
+    </section>
+  </div>
+
+  <nav id="toolbar">
+    <button data-tool="photo" class="on"><span>🖼</span>Фото</button>
+    <button data-tool="text"><span>Aa</span>Текст</button>
+    <button data-tool="format"><span>▭</span>Формат</button>
+    <button id="exportBtn" class="accent"><span>⤓</span>Сохранить</button>
+  </nav>
+</div>
+
+<div id="modal" hidden>
+  <div class="sheet">
+    <p class="hint">Нажмите «Сохранить в Фото» или зажмите картинку пальцем</p>
+    <img id="preview" alt="">
+    <div class="row">
+      <button class="btn primary" id="shareBtn">Сохранить в Фото</button>
+      <button class="btn" id="closeModal">Закрыть</button>
+    </div>
+  </div>
+</div>
+
+<script src="vendor/konva.min.js"></script>
+<script src="vendor/stackblur.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
