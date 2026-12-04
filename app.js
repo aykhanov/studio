@@ -1,6 +1,6 @@
 (() => {
 'use strict';
-const VERSION = '0.6';
+const VERSION = '0.7';
 
 Konva.hitOnDragEnabled = true;
 Konva.captureTouchEventsEnabled = true;
@@ -94,13 +94,37 @@ let photo = null, srcFull = null, srcSmall = null, blurredFull = null;
 let selected = null;
 const state = { blur: 0, dark: 0, darkMode: 'all' };
 
-function fit() {
+// Вид: в обычном режиме слайд вписан целиком; в режиме кисти/области — крупнее, с зумом
+const view = { zoom: 1, x: 0, y: 0 };
+const isTooling = () => document.body.classList.contains('tooling');
+function baseScale() {
   const W = wrap.clientWidth - 20, H = wrap.clientHeight - 20;
-  const s = Math.max(0.05, Math.min(W / fmt.w, H / fmt.h));
-  stage.width(Math.round(fmt.w * s));
-  stage.height(Math.round(fmt.h * s));
-  stage.scale({ x: s, y: s });
+  return { W, H, s: Math.max(0.05, Math.min(W / fmt.w, H / fmt.h)) };
+}
+function fit() {
+  const { W, H, s } = baseScale();
+  layer.clip({ x: 0, y: 0, width: fmt.w, height: fmt.h });
+  if (isTooling()) {
+    stage.size({ width: W + 20, height: H + 20 });
+    const z = s * view.zoom;
+    stage.scale({ x: z, y: z });
+    stage.position({ x: (W + 20 - fmt.w * z) / 2 + view.x, y: (H + 20 - fmt.h * z) / 2 + view.y });
+  } else {
+    view.zoom = 1; view.x = view.y = 0;
+    stage.size({ width: Math.round(fmt.w * s), height: Math.round(fmt.h * s) });
+    stage.scale({ x: s, y: s });
+    stage.position({ x: 0, y: 0 });
+  }
   layer.batchDraw();
+  if (typeof ui !== 'undefined') { slideFrame.size({ width: fmt.w, height: fmt.h }); slideFrame.visible(isTooling()); ui.batchDraw(); }
+}
+function inSlideView(fn) {
+  const keep = { w: stage.width(), h: stage.height(), s: stage.scaleX(), p: stage.position() };
+  stage.size({ width: fmt.w, height: fmt.h }); stage.scale({ x: 1, y: 1 }); stage.position({ x: 0, y: 0 });
+  try { return fn(); }
+  finally {
+    stage.size({ width: keep.w, height: keep.h }); stage.scale({ x: keep.s, y: keep.s }); stage.position(keep.p);
+  }
 }
 window.addEventListener('resize', fit);
 
@@ -286,10 +310,11 @@ stage.add(ui);
 const selRect = new Konva.Rect({ stroke: '#fff', strokeWidth: 3, dash: [14, 10], visible: false, strokeScaleEnabled: false, shadowColor: '#000', shadowBlur: 4, shadowOpacity: 0.8 });
 const selEll = new Konva.Ellipse({ stroke: '#fff', strokeWidth: 3, dash: [14, 10], visible: false, strokeScaleEnabled: false, shadowColor: '#000', shadowBlur: 4, shadowOpacity: 0.8 });
 const brushCursor = new Konva.Circle({ stroke: '#fff', strokeWidth: 2, visible: false, strokeScaleEnabled: false, shadowColor: '#000', shadowBlur: 3, shadowOpacity: 0.9 });
-const selFree = new Konva.Line({ stroke: '#fff', strokeWidth: 3, dash: [14, 10], closed: true, visible: false, strokeScaleEnabled: false, shadowColor: '#000', shadowBlur: 4, shadowOpacity: 0.8, fill: 'rgba(10,132,255,0.12)' });
-ui.add(selRect, selEll, selFree, brushCursor);
+const selFree = new Konva.Line({ stroke: '#fff', strokeWidth: 3, dash: [14, 10], closed: false, visible: false, strokeScaleEnabled: false, shadowColor: '#000', shadowBlur: 4, shadowOpacity: 0.8, fill: 'rgba(255,255,255,0.10)' });
+const slideFrame = new Konva.Rect({ x: 0, y: 0, width: fmt.w, height: fmt.h, stroke: '#0a84ff', strokeWidth: 2, strokeScaleEnabled: false, visible: false });
+ui.add(slideFrame, selRect, selEll, selFree, brushCursor);
 const tool = { name: 'move', effect: 'blur', size: 80, mode: 'paint', shape: 'free', feather: 20 };
-let sel = null, drawing = null;
+let sel = null, drawing = null, hintShown = false;
 
 function setTool(name) {
   tool.name = name;
@@ -302,8 +327,11 @@ function setTool(name) {
   layer.find('.textItem').forEach(t => t.listening(!active));
   if (name !== 'area') { sel = null; selRect.visible(false); selEll.visible(false); selFree.visible(false); }
   brushCursor.visible(false);
+  view.zoom = 1; view.x = view.y = 0;
+  requestAnimationFrame(fit);
   ui.batchDraw();
   if (active && !photo) toast('Сначала выберите фото');
+  else if (active && !hintShown) { hintShown = true; toast('Двумя пальцами можно приблизить слайд', 2600); }
 }
 segment($('lfxTool'), v => setTool(v));
 segment($('lfxEffect'), v => {
@@ -353,9 +381,40 @@ function strokeTo(p) {
 let composeRaf = 0;
 const scheduleCompose = () => { cancelAnimationFrame(composeRaf); composeRaf = requestAnimationFrame(() => composePhoto()); };
 
+let vp = null;
+const tdist = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+const tmid = t => { const r = stage.container().getBoundingClientRect(); return { x: (t[0].clientX + t[1].clientX) / 2 - r.left, y: (t[0].clientY + t[1].clientY) / 2 - r.top }; };
+stage.on('touchstart', e => {
+  const t = e.evt.touches;
+  if (!isTooling() || t.length !== 2) return;
+  e.evt.preventDefault();
+  if (drawing) {
+    if (tool.name === 'brush' && (drawing.moves || 0) < 6) { undoLast(); }
+    drawing = null; brushCursor.visible(false);
+    if (tool.name === 'area') { sel = null; drawSel(); }
+  }
+  vp = { d: tdist(t), m: tmid(t), s: stage.scaleX(), p: stage.position() };
+});
+stage.on('touchmove', e => {
+  const t = e.evt.touches;
+  if (!vp || t.length < 2) return;
+  e.evt.preventDefault();
+  const { s: s0 } = baseScale();
+  const z = Math.min(8, Math.max(1, vp.s / s0 * tdist(t) / vp.d));
+  const s1 = s0 * z, m = tmid(t);
+  const wx = (vp.m.x - vp.p.x) / vp.s, wy = (vp.m.y - vp.p.y) / vp.s;
+  const px = m.x - wx * s1, py = m.y - wy * s1;
+  view.zoom = z;
+  view.x = px - (stage.width() - fmt.w * s1) / 2;
+  view.y = py - (stage.height() - fmt.h * s1) / 2;
+  fit();
+});
+stage.on('touchend touchcancel', e => { if (vp && e.evt.touches.length < 2) vp = null; });
+
 stage.on('mousedown touchstart', e => {
   if (tool.name === 'move' || !photo) return;
-  if (e.evt.touches && e.evt.touches.length > 1) { drawing = null; return; }
+  if (e.evt.touches && e.evt.touches.length > 1) return;
+  if (vp) return;
   e.evt.preventDefault();
   const p = slidePos();
   if (tool.name === 'brush') {
@@ -371,9 +430,10 @@ stage.on('mousedown touchstart', e => {
   }
 });
 stage.on('mousemove touchmove', e => {
-  if (!drawing) return;
+  if (!drawing || vp) return;
   if (e.evt.touches && e.evt.touches.length > 1) return;
   e.evt.preventDefault();
+  drawing.moves = (drawing.moves || 0) + 1;
   const p = slidePos();
   if (tool.name === 'brush') {
     strokeTo(p);
@@ -393,14 +453,16 @@ stage.on('mousemove touchmove', e => {
 stage.on('mouseup touchend touchcancel', () => {
   if (!drawing) return;
   if (tool.name === 'brush') { brushCursor.visible(false); ui.batchDraw(); composePhoto(); refreshPlates(); }
-  if (tool.name === 'area' && sel && (sel.shape === 'free' ? sel.pts.length < 8 : (sel.w < 8 || sel.h < 8))) { sel = null; drawSel(); }
+  const wasArea = tool.name === 'area';
   drawing = null;
+  if (wasArea && sel && (sel.shape === 'free' ? sel.pts.length < 8 : (sel.w < 8 || sel.h < 8))) sel = null;
+  if (wasArea) { drawSel(); if (sel) toast('Область выделена — нажмите «Применить»', 1800); }
 });
 function drawSel() {
   selRect.visible(!!sel && sel.shape === 'rect');
   selEll.visible(!!sel && sel.shape === 'ellipse');
   selFree.visible(!!sel && sel.shape === 'free');
-  if (sel && sel.shape === 'free') selFree.points(sel.pts);
+  if (sel && sel.shape === 'free') { selFree.points(sel.pts); selFree.closed(!drawing); selFree.fillEnabled(!drawing && !sel.applied); }
   else if (sel) {
     selRect.setAttrs({ x: sel.x, y: sel.y, width: sel.w, height: sel.h });
     selEll.setAttrs({ x: sel.x + sel.w / 2, y: sel.y + sel.h / 2, radiusX: sel.w / 2, radiusY: sel.h / 2 });
@@ -440,18 +502,25 @@ function applyArea(outside) {
     mg.fill('evenodd');
   }
   mg.setTransform(1, 0, 0, 1, 0, 0);
+  sel.applied = true; drawSel();
   composePhoto();
   refreshPlates();
   toast('Готово');
 }
 $('areaIn').addEventListener('click', () => applyArea(false));
 $('areaOut').addEventListener('click', () => applyArea(true));
-$('lfxUndo').addEventListener('click', () => {
+function undoLast() {
   const h = photoLocal.history.pop();
-  if (!h) { toast('Нечего отменять'); return; }
+  if (!h) return false;
   if (!h.had) delete photoLocal.masks[h.e];
   else { const m = getMask(h.e), g = m.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, m.width, m.height); g.drawImage(h.data, 0, 0); }
-  composePhoto(); refreshPlates();
+  composePhoto();
+  return true;
+}
+$('viewReset').addEventListener('click', () => { view.zoom = 1; view.x = view.y = 0; fit(); });
+$('lfxUndo').addEventListener('click', () => {
+  if (!undoLast()) { toast('Нечего отменять'); return; }
+  refreshPlates();
 });
 $('lfxReset').addEventListener('click', () => {
   if (!Object.keys(photoLocal.masks).length) return;
@@ -539,10 +608,7 @@ function blurredBg(radius) {
   const hidden = layer.find('.textItem').filter(t => t.visible());
   hidden.forEach(t => t.visible(false));
   const trv = tr.visible(); tr.visible(false);
-  const keep = { w: stage.width(), h: stage.height(), s: stage.scaleX() };
-  stage.size({ width: fmt.w, height: fmt.h }); stage.scale({ x: 1, y: 1 });
-  const full = layer.toCanvas({ pixelRatio: k });
-  stage.size({ width: keep.w, height: keep.h }); stage.scale({ x: keep.s, y: keep.s });
+  const full = inSlideView(() => layer.toCanvas({ pixelRatio: k }));
   hidden.forEach(t => t.visible(true)); tr.visible(trv);
   bgCache = { key, canvas: blurredCanvas(full, radius * k) };
   return bgCache.canvas;
@@ -1133,10 +1199,7 @@ function updateCounter(index) {
 }
 function renderSlideCanvas(pixelRatio) {
   const trv = tr.visible(); tr.visible(false); ui.visible(false);
-  const keep = { w: stage.width(), h: stage.height(), s: stage.scaleX() };
-  stage.size({ width: fmt.w, height: fmt.h }); stage.scale({ x: 1, y: 1 });
-  const c = stage.toCanvas({ pixelRatio });
-  stage.size({ width: keep.w, height: keep.h }); stage.scale({ x: keep.s, y: keep.s });
+  const c = inSlideView(() => stage.toCanvas({ pixelRatio }));
   tr.visible(trv); ui.visible(true); layer.batchDraw();
   return c;
 }

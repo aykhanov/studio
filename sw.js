@@ -1,5 +1,5 @@
 // Офлайн-режим: при наличии сети берём свежую версию, без сети — из памяти телефона.
-const CACHE = 'studio-v6';
+const CACHE = 'studio-v7';
 const ASSETS = [
   './', './index.html', './app.js', './style.css', './manifest.webmanifest',
   './vendor/konva.min.js', './vendor/stackblur.min.js',

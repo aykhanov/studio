@@ -147,3 +147,19 @@ input[type=color]::-webkit-color-swatch{border:2px solid #444;border-radius:50%}
 #lfx[data-tool=area] .when-area{display:block}
 #lfx[data-tool=move] .when-move{display:block}
 body.tooling #stage{outline:2px solid var(--accent)}
+
+/* --- компактная панель в режиме кисти/области --- */
+body.tooling #stage{outline:none;box-shadow:none}
+body.tooling #slidesBar{display:none}
+body.tooling section[data-panel=photo] > .row:first-child,
+body.tooling #photoTabs,
+body.tooling #lfx .hint{display:none}
+body.tooling #panel{max-height:none}
+body.tooling #panel section{padding-top:8px}
+body.tooling #lfx .row{margin-bottom:6px}
+body.tooling #lfx .slider{margin-bottom:4px}
+body.tooling #lfx .seg button{padding:6px 4px}
+body.tooling #lfx .btn{padding:8px 6px;font-size:13px}
+body.tooling #canvasWrap{padding:0}
+body.tooling #toolbar button{padding:4px 0 2px}
+body.tooling #toolbar button span{font-size:16px;line-height:18px}
