@@ -1,6 +1,6 @@
 (() => {
 'use strict';
-const VERSION = '0.5';
+const VERSION = '0.6';
 
 Konva.hitOnDragEnabled = true;
 Konva.captureTouchEventsEnabled = true;
@@ -286,8 +286,9 @@ stage.add(ui);
 const selRect = new Konva.Rect({ stroke: '#fff', strokeWidth: 3, dash: [14, 10], visible: false, strokeScaleEnabled: false, shadowColor: '#000', shadowBlur: 4, shadowOpacity: 0.8 });
 const selEll = new Konva.Ellipse({ stroke: '#fff', strokeWidth: 3, dash: [14, 10], visible: false, strokeScaleEnabled: false, shadowColor: '#000', shadowBlur: 4, shadowOpacity: 0.8 });
 const brushCursor = new Konva.Circle({ stroke: '#fff', strokeWidth: 2, visible: false, strokeScaleEnabled: false, shadowColor: '#000', shadowBlur: 3, shadowOpacity: 0.9 });
-ui.add(selRect, selEll, brushCursor);
-const tool = { name: 'move', effect: 'blur', size: 80, mode: 'paint', shape: 'rect', feather: 20 };
+const selFree = new Konva.Line({ stroke: '#fff', strokeWidth: 3, dash: [14, 10], closed: true, visible: false, strokeScaleEnabled: false, shadowColor: '#000', shadowBlur: 4, shadowOpacity: 0.8, fill: 'rgba(10,132,255,0.12)' });
+ui.add(selRect, selEll, selFree, brushCursor);
+const tool = { name: 'move', effect: 'blur', size: 80, mode: 'paint', shape: 'free', feather: 20 };
 let sel = null, drawing = null;
 
 function setTool(name) {
@@ -299,7 +300,7 @@ function setTool(name) {
   if (active) select(null);
   if (photo) photo.draggable(!active);
   layer.find('.textItem').forEach(t => t.listening(!active));
-  if (name !== 'area') { sel = null; selRect.visible(false); selEll.visible(false); }
+  if (name !== 'area') { sel = null; selRect.visible(false); selEll.visible(false); selFree.visible(false); }
   brushCursor.visible(false);
   ui.batchDraw();
   if (active && !photo) toast('Сначала выберите фото');
@@ -310,7 +311,7 @@ segment($('lfxEffect'), v => {
   $('lfxStrength').value = $('lfxStrengthOut').textContent = photoLocal.strength[v];
 });
 segment($('brushMode'), v => { tool.mode = v; });
-segment($('areaShape'), v => { tool.shape = v; if (sel) { sel.shape = v; drawSel(); } });
+segment($('areaShape'), v => { tool.shape = v; if (sel && sel.shape !== 'free' && v !== 'free') { sel.shape = v; drawSel(); } else { sel = null; drawSel(); } });
 $('brushSize').addEventListener('input', () => { tool.size = +$('brushSize').value; $('brushSizeOut').textContent = tool.size; });
 $('areaFeather').addEventListener('input', () => { tool.feather = +$('areaFeather').value; $('areaFeatherOut').textContent = tool.feather; });
 let strRaf = 0;
@@ -365,7 +366,7 @@ stage.on('mousedown touchstart', e => {
     scheduleCompose();
   } else if (tool.name === 'area') {
     drawing = { start: p };
-    sel = { x: p.x, y: p.y, w: 0, h: 0, shape: tool.shape };
+    sel = tool.shape === 'free' ? { shape: 'free', pts: [p.x, p.y] } : { x: p.x, y: p.y, w: 0, h: 0, shape: tool.shape };
     drawSel();
   }
 });
@@ -379,21 +380,28 @@ stage.on('mousemove touchmove', e => {
     brushCursor.setAttrs({ x: p.x, y: p.y }); ui.batchDraw();
     scheduleCompose();
   } else if (tool.name === 'area') {
-    const s = drawing.start;
-    sel = { x: Math.min(s.x, p.x), y: Math.min(s.y, p.y), w: Math.abs(p.x - s.x), h: Math.abs(p.y - s.y), shape: tool.shape };
-    drawSel();
+    if (sel && sel.shape === 'free') {
+      const n = sel.pts.length;
+      if (Math.hypot(p.x - sel.pts[n - 2], p.y - sel.pts[n - 1]) > 6) { sel.pts.push(p.x, p.y); drawSel(); }
+    } else {
+      const s = drawing.start;
+      sel = { x: Math.min(s.x, p.x), y: Math.min(s.y, p.y), w: Math.abs(p.x - s.x), h: Math.abs(p.y - s.y), shape: tool.shape };
+      drawSel();
+    }
   }
 });
 stage.on('mouseup touchend touchcancel', () => {
   if (!drawing) return;
   if (tool.name === 'brush') { brushCursor.visible(false); ui.batchDraw(); composePhoto(); refreshPlates(); }
-  if (tool.name === 'area' && sel && (sel.w < 8 || sel.h < 8)) { sel = null; drawSel(); }
+  if (tool.name === 'area' && sel && (sel.shape === 'free' ? sel.pts.length < 8 : (sel.w < 8 || sel.h < 8))) { sel = null; drawSel(); }
   drawing = null;
 });
 function drawSel() {
   selRect.visible(!!sel && sel.shape === 'rect');
   selEll.visible(!!sel && sel.shape === 'ellipse');
-  if (sel) {
+  selFree.visible(!!sel && sel.shape === 'free');
+  if (sel && sel.shape === 'free') selFree.points(sel.pts);
+  else if (sel) {
     selRect.setAttrs({ x: sel.x, y: sel.y, width: sel.w, height: sel.h });
     selEll.setAttrs({ x: sel.x + sel.w / 2, y: sel.y + sel.h / 2, radiusX: sel.w / 2, radiusY: sel.h / 2 });
   }
@@ -409,7 +417,8 @@ function applyArea(outside) {
   g.scale(k, k);
   const shapePath = () => {
     g.beginPath();
-    if (sel.shape === 'ellipse') g.ellipse(sel.x + sel.w / 2, sel.y + sel.h / 2, sel.w / 2, sel.h / 2, 0, 0, Math.PI * 2);
+    if (sel.shape === 'free') { g.moveTo(sel.pts[0], sel.pts[1]); for (let i = 2; i < sel.pts.length; i += 2) g.lineTo(sel.pts[i], sel.pts[i + 1]); g.closePath(); }
+    else if (sel.shape === 'ellipse') g.ellipse(sel.x + sel.w / 2, sel.y + sel.h / 2, sel.w / 2, sel.h / 2, 0, 0, Math.PI * 2);
     else g.rect(sel.x, sel.y, sel.w, sel.h);
   };
   g.fillStyle = '#fff';
