@@ -2,278 +2,376 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, user-scalable=no">
 <title>Студия</title>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Студия">
-<meta name="theme-color" content="#000000">
+<meta name="theme-color" content="#ffffff">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="stylesheet" href="style.css">
 </head>
-<body>
-<div id="app">
-  <div id="canvasWrap"><div id="stage"></div></div>
-  <div id="slidesBar"></div>
+<body data-screen="home">
 
-  <div id="panel">
-    <!-- Фото -->
-    <section data-panel="slides">
-      <div class="row projRow">
-        <button class="btn" id="openProjects">📁 Проекты</button>
-        <span id="saveStatus"></span>
-      </div>
-      <div class="row">
-        <button class="btn" id="slideAdd">+ Слайд</button>
-        <button class="btn" id="slideDup">Копия</button>
-        <button class="btn icon" id="slideLeft">←</button>
-        <button class="btn icon" id="slideRight">→</button>
-        <button class="btn danger" id="slideDel">Удалить</button>
-      </div>
-      <h4>Шаблон для этого слайда</h4>
-      <div class="tpls" id="tplList"></div>
-      <button class="btn primary wide" id="newCarousel">Новая карусель из шаблона (5 слайдов)</button>
-      <h4>Для всей карусели</h4>
-      <button class="btn wide" id="stretchPhoto">Растянуть фото этого слайда на все слайды (бесшовная карусель)</button>
-      <button class="btn wide" id="fontAll">Шрифт выбранного текста → на все слайды</button>
-      <div class="row seg" id="numberingSeg">
-        <button data-v="off" class="on">Без номеров</button>
-        <button data-v="on">Номера 1/5</button>
-      </div>
-    </section>
-
-    <section data-panel="photo">
-      <div class="row">
-        <label class="btn primary file">Выбрать фото<input id="photoInput" type="file" accept="image/*" hidden></label>
-        <button class="btn" id="refitBtn">Вписать заново</button>
-      </div>
-      <div class="row seg tabs" id="photoTabs">
-        <button data-v="all" class="on">Всё фото</button>
-        <button data-v="part">Часть фото (кисть, область)</button>
-      </div>
-      <div data-psub="all">
-        <label class="slider"><span>Размытие</span><input id="blurRange" type="range" min="0" max="100" value="0"><output id="blurOut">0</output></label>
-        <label class="slider"><span>Затемнение</span><input id="darkRange" type="range" min="0" max="100" value="0"><output id="darkOut">0</output></label>
-        <div class="row seg" id="darkMode">
-          <button class="on" data-v="all">Всё фото</button>
-          <button data-v="bottom">Градиент снизу</button>
-          <button data-v="top">Градиент сверху</button>
-        </div>
-      </div>
-      <div data-psub="part" id="lfx">
-        <div class="row seg" id="lfxTool">
-          <button data-v="move" class="on">✋ Двигать</button>
-          <button data-v="brush">🖌 Кисть</button>
-          <button data-v="area">⬚ Область</button>
-        </div>
-        <div class="row seg" id="lfxEffect">
-          <button data-v="blur" class="on">Размытие</button>
-          <button data-v="pixel">Мозаика</button>
-          <button data-v="dark">Темнее</button>
-          <button data-v="light">Светлее</button>
-        </div>
-        <label class="slider"><span>Сила эффекта</span><input id="lfxStrength" type="range" min="1" max="100" value="50"><output id="lfxStrengthOut">50</output></label>
-        <div class="when-brush">
-          <label class="slider"><span>Размер кисти</span><input id="brushSize" type="range" min="10" max="300" value="80"><output id="brushSizeOut">80</output></label>
-          <div class="row seg" id="brushMode">
-            <button data-v="paint" class="on">Рисовать</button>
-            <button data-v="erase">Ластик</button>
-          </div>
-          <p class="hint">Водите пальцем по фото — эффект рисуется там, где провели</p>
-        </div>
-        <div class="when-area">
-          <div class="row seg" id="areaShape">
-            <button data-v="free" class="on">✍️ Свободно</button>
-            <button data-v="rect">Прямоугольник</button>
-            <button data-v="ellipse">Овал</button>
-          </div>
-          <label class="slider"><span>Мягкий край</span><input id="areaFeather" type="range" min="0" max="100" value="20"><output id="areaFeatherOut">20</output></label>
-          <div class="row">
-            <button class="btn primary" id="areaIn">Применить внутри</button>
-            <button class="btn" id="areaOut">Применить снаружи</button>
-          </div>
-          <p class="hint">Обведите пальцем нужную область — контур замкнётся сам</p>
-        </div>
-        <div class="when-move"><p class="hint">Выберите «Кисть» или «Область», чтобы применить эффект к части фото</p></div>
-        <div class="row">
-          <button class="btn" id="lfxUndo">↶ Отменить</button>
-          <button class="btn" id="viewReset">⤢ Весь слайд</button>
-          <button class="btn danger" id="lfxReset">Сбросить</button>
-        </div>
-      </div>
-    </section>
-
-    <!-- Текст -->
-    <section data-panel="text">
-      <div class="empty" id="textEmpty">
-        <button class="btn primary" id="addTextBtn2">+ Добавить текст</button>
-        <div class="presets" id="presetsEmpty"></div>
-        <p class="hint">Нажмите на текст на слайде, чтобы его редактировать.<br>Пресет выше сразу создаст текст в этом стиле.</p>
-        <div class="fontsBox"></div>
-      </div>
-      <div id="textControls">
-        <textarea id="textInput" rows="2"></textarea>
-        <div class="row seg tabs" id="textTabs">
-          <button data-v="main" class="on">Текст</button>
-          <button data-v="style">Цвет</button>
-          <button data-v="fx">Эффекты</button>
-          <button data-v="presets">Пресеты</button>
-        </div>
-
-        <div data-sub="main">
-          <div class="row">
-            <select data-k="fontFamily" id="fontSelect"></select>
-            <button class="btn icon" data-toggle="bold"><b>Ж</b></button>
-            <button class="btn icon" data-toggle="italic"><i>К</i></button>
-          </div>
-          <div class="row seg" data-k="align">
-            <button data-v="left">Слева</button>
-            <button data-v="center">По центру</button>
-            <button data-v="right">Справа</button>
-          </div>
-          <label class="slider"><span>Размер</span><input type="range" data-k="size" min="20" max="320"><output></output></label>
-          <label class="slider"><span>Межстрочный</span><input type="range" data-k="lineHeight" data-div="100" min="70" max="220"><output></output></label>
-          <label class="slider"><span>Межбуквенный</span><input type="range" data-k="spacing" min="-10" max="60"><output></output></label>
-          <div class="fontsBox"></div>
-        </div>
-
-        <div data-sub="style">
-          <div class="row seg" data-k="fillType">
-            <button data-v="color">Цвет</button>
-            <button data-v="gradient">Градиент</button>
-            <button data-v="none">Без заливки</button>
-          </div>
-          <div class="row swatches" data-swatch="color"><input type="color" data-k="color"></div>
-          <div class="when-grad">
-            <div class="row swatches" data-swatch="color2"><span class="lbl">2-й цвет</span><input type="color" data-k="color2"></div>
-            <div class="row seg" data-k="gradDir">
-              <button data-v="v">Сверху вниз</button>
-              <button data-v="h">Слева направо</button>
-            </div>
-          </div>
-          <label class="slider"><span>Прозрачность</span><input type="range" data-k="opacity" data-div="100" min="5" max="100"><output></output></label>
-          <label class="slider"><span>Обводка</span><input type="range" data-k="strokeW" min="0" max="24"><output></output></label>
-          <div class="row swatches" data-swatch="strokeColor"><span class="lbl">Цвет обводки</span><input type="color" data-k="strokeColor"></div>
-        </div>
-
-        <div data-sub="fx">
-          <h4>Тень и свечение</h4>
-          <label class="slider"><span>Мягкость</span><input type="range" data-k="shadow" min="0" max="80"><output></output></label>
-          <label class="slider"><span>Смещение</span><input type="range" data-k="shadowDist" min="0" max="40"><output></output></label>
-          <label class="slider"><span>Сила</span><input type="range" data-k="shadowOpacity" data-div="100" min="0" max="100"><output></output></label>
-          <div class="row swatches" data-swatch="shadowColor"><span class="lbl">Цвет</span><input type="color" data-k="shadowColor"></div>
-          <div class="row">
-            <button class="btn" id="glowBtn">✨ Свечение</button>
-            <button class="btn" id="shadowBtn">Обычная тень</button>
-            <button class="btn" id="noShadowBtn">Без тени</button>
-          </div>
-          <h4>Размытие текста</h4>
-          <label class="slider"><span>Размытие</span><input type="range" data-k="blur" min="0" max="40"><output></output></label>
-          <h4>Плашка под текстом</h4>
-          <div class="row seg" data-k="plate">
-            <button data-v="false">Нет</button>
-            <button data-v="true">Есть</button>
-          </div>
-          <div class="when-plate">
-            <div class="row swatches" data-swatch="plateColor"><input type="color" data-k="plateColor"></div>
-            <label class="slider"><span>Прозрачность</span><input type="range" data-k="plateOpacity" data-div="100" min="5" max="100"><output></output></label>
-            <label class="slider"><span>Скругление</span><input type="range" data-k="plateRadius" min="0" max="100"><output></output></label>
-            <label class="slider"><span>Отступы</span><input type="range" data-k="platePad" min="6" max="90"><output></output></label>
-            <label class="slider"><span>Размытие фона</span><input type="range" data-k="plateBlur" min="0" max="40"><output></output></label>
-          </div>
-        </div>
-
-        <div data-sub="presets">
-          <div class="presets" id="presetsList"></div>
-          <button class="btn wide" id="savePresetBtn">+ Сохранить текущий стиль как пресет</button>
-          <p class="hint">Нажмите на пресет, чтобы применить его к выбранному тексту</p>
-        </div>
-
-        <div class="row actions">
-          <button class="btn" id="addTextBtn">+ Текст</button>
-          <button class="btn" id="dupBtn">Копия</button>
-          <button class="btn" id="upBtn">Вверх</button>
-          <button class="btn danger" id="delBtn">Удалить</button>
-        </div>
-      </div>
-      <input id="fontInput" type="file" multiple hidden>
-    </section>
-
-    <!-- Формат -->
-    <section data-panel="format">
-      <div class="row seg big" id="formatSeg">
-        <button data-v="post" class="on">Карусель<br><small>1080×1350</small></button>
-        <button data-v="reel">Обложка Reels<br><small>1080×1920</small></button>
-      </div>
-      <h4>Цвет фона</h4>
-      <div class="row swatches" data-swatch="bg"><input type="color" id="bgColor" value="#1c1c1e"></div>
-      <button class="btn danger wide" id="clearBtn">Очистить слайд</button>
-      <p class="hint" id="version"></p>
-    </section>
+<!-- ============ ГЛАВНАЯ ============ -->
+<section id="home" class="screen light on">
+  <header class="homeHead">
+    <h1>Студия</h1>
+    <button class="iconBtn" data-act="projects" aria-label="Проекты">❐</button>
+  </header>
+  <div class="tiles">
+    <button class="tile" data-act="dark"><div class="tileArt t-dark"><i></i></div><span>Затемнение</span></button>
+    <button class="tile" data-act="blur"><div class="tileArt t-blur"><i></i><b></b></div><span>Блюр</span></button>
+    <button class="tile" data-act="text"><div class="tileArt t-text">Aa</div><span>Текст</span></button>
+    <button class="tile" data-act="cutout"><div class="tileArt t-cut"><i></i></div><span>Удалить фон</span></button>
+    <button class="tile" data-act="carousel"><div class="tileArt t-car"><i></i><i></i><i></i></div><span>Пост Карусель</span></button>
+    <button class="tile" data-act="reels"><div class="tileArt t-reel"><i></i></div><span>Обложка Reels</span></button>
+    <button class="tile" data-act="filter"><div class="tileArt t-film"><i></i></div><span>Фильтры</span></button>
+    <button class="tile" data-act="templates"><div class="tileArt t-tpl"><i></i><i></i><i></i><i></i></div><span>Шаблоны</span></button>
   </div>
-
-  <nav id="toolbar">
-    <button data-tool="slides"><span>❐</span>Слайды</button>
-    <button data-tool="photo" class="on"><span>🖼</span>Фото</button>
-    <button data-tool="text"><span>Aa</span>Текст</button>
-    <button data-tool="format"><span>▭</span>Формат</button>
-    <button id="exportBtn" class="accent"><span>⤓</span>В Фото</button>
-  </nav>
-</div>
-
-<div id="modal" hidden>
-  <div class="sheet">
-    <p class="hint">Способ 1: зажмите картинку пальцем → «Сохранить в Фото»<br>Способ 2: кнопка ниже → в меню выберите «Сохранить изображение»</p>
-    <img id="preview" alt="">
-    <div id="previewGrid"></div>
+  <h2 id="recentHead" class="link" hidden>Мои проекты ›</h2>
+  <div id="recent" class="hscroll" hidden></div>
+  <div class="homeNote">
+    <p>Всё работает без интернета. Проекты, шрифты и пресеты хранятся только на этом телефоне.</p>
     <div class="row">
-      <button class="btn primary" id="shareBtn">Поделиться / сохранить</button>
-      <button class="btn" id="closeModal">Закрыть</button>
+      <button class="btn" id="bkExport">Резервная копия</button>
+      <label class="btn">Восстановить<input type="file" id="bkImport" hidden></label>
     </div>
+    <p class="hint" id="version"></p>
+  </div>
+  <div class="fab">
+    <button class="fabMain" data-act="photo">📷 Начать с фото</button>
+    <button class="fabAlt" data-act="filter">◎ Фильтры</button>
+  </div>
+  <nav class="tabbar">
+    <button data-nav="home" class="on"><span>⌂</span>Главная</button>
+    <button data-nav="templates"><span>▦</span>Шаблоны</button>
+    <button data-nav="projects"><span>❐</span>Проекты</button>
+  </nav>
+</section>
+
+<!-- ============ ШАБЛОНЫ ============ -->
+<section id="templates" class="screen dark">
+  <header class="darkHead">
+    <button class="roundBtn" id="tplClose">✕</button>
+    <span class="pillTitle">Шаблоны</span>
+  </header>
+  <div id="tplSections"></div>
+  <nav class="tabbar darkbar">
+    <button data-nav="home"><span>⌂</span>Главная</button>
+    <button data-nav="templates" class="on"><span>▦</span>Шаблоны</button>
+    <button data-nav="projects"><span>❐</span>Проекты</button>
+  </nav>
+</section>
+
+<!-- ============ ПРОЕКТЫ ============ -->
+<section id="projects" class="screen dark">
+  <header class="darkHead">
+    <button class="roundBtn" id="pmClose">✕</button>
+    <span class="pillTitle">Проекты</span>
+    <span class="sp"></span>
+    <button class="roundBtn blue" id="pmNew">+</button>
+  </header>
+  <div id="pmList"></div>
+  <nav class="tabbar darkbar">
+    <button data-nav="home"><span>⌂</span>Главная</button>
+    <button data-nav="templates"><span>▦</span>Шаблоны</button>
+    <button data-nav="projects" class="on"><span>❐</span>Проекты</button>
+  </nav>
+</section>
+
+<!-- ============ РЕДАКТОР ФОТО (Zebra) ============ -->
+<section id="ptool" class="screen dark">
+  <div class="ptTop">
+    <button class="roundBtn" id="ptClose">✕</button>
+    <button class="pill" id="ptDraw">Рисовать</button>
+    <span class="ptTitle" id="ptTitle"></span>
+    <button class="roundBtn" id="ptUndo">↶</button>
+    <button class="roundBtn" id="ptRedo">↷</button>
+    <button class="roundBtn yellow" id="ptDone">✓</button>
+  </div>
+  <div id="ptView"><canvas id="ptCanvas"></canvas><button id="ptZoomReset" class="roundBtn small" hidden>⤢</button></div>
+  <div class="ptBottom">
+    <div class="ptParams"><div id="ptTabs"></div><span id="ptValue">0</span></div>
+    <div class="ruler" id="ptRuler"><div class="rulerTicks"></div><div id="ptFill"></div><div id="ptMark"></div></div>
+    <p class="ptHint">Ведите пальцем по фото влево-вправо, чтобы менять силу. Зажмите — покажу оригинал</p>
+    <div class="ptDrawRow">
+      <div class="seg dark" id="ptDrawTool">
+        <button data-v="brush" class="on">🖌 Кисть</button>
+        <button data-v="erase">Ластик</button>
+        <button data-v="lasso">✍️ Обвести</button>
+      </div>
+      <div class="row">
+        <span class="lbl">Размер</span><input type="range" id="ptBrush" min="10" max="200" value="60">
+        <button class="pill" id="ptMaskInvert">Инвертировать</button>
+        <button class="pill yellow" id="ptDrawDone">Готово</button>
+      </div>
+    </div>
+    <div class="ptMasks" id="ptMasks">
+      <button data-v="all"><span>☰</span>Всё</button>
+      <button data-v="quick"><span>☝</span>Быстрая маска</button>
+      <button data-v="bg"><span>▦</span>Фон</button>
+      <button data-v="object"><span>◉</span>Объект</button>
+      <button data-v="none"><span>⊘</span>Ничего</button>
+    </div>
+    <div class="ptEffects" id="ptEffects"></div>
+  </div>
+</section>
+
+<!-- ============ РЕЗУЛЬТАТ ИНСТРУМЕНТА ============ -->
+<section id="done" class="screen light">
+  <header class="homeHead">
+    <button class="iconBtn" id="dsClose">✕</button>
+    <h1 class="small">Готово</h1>
+    <span></span>
+  </header>
+  <div class="dsImgWrap"><img id="dsImg" alt=""></div>
+  <div class="dsActions">
+    <button class="btn primary wide" id="dsSave">Сохранить в Фото</button>
+    <div class="row">
+      <button class="btn" id="dsCarousel">В карусель</button>
+      <button class="btn" id="dsReel">В обложку Reels</button>
+    </div>
+    <h3>Добавить ещё эффект</h3>
+    <div class="row">
+      <button class="btn" data-more="blur">Блюр</button>
+      <button class="btn" data-more="dark">Затемнение</button>
+      <button class="btn" data-more="filter">Фильтры</button>
+      <button class="btn" data-more="cutout">Удалить фон</button>
+    </div>
+  </div>
+</section>
+
+<!-- ============ РЕДАКТОР КАРУСЕЛЕЙ (Графионика) ============ -->
+<section id="editor" class="screen light">
+  <div class="edTop" id="edTopBar">
+    <button class="iconBtn" id="edBack">‹</button>
+    <button class="fmtBtn" id="edFormat">4×5</button>
+    <div class="edMid"><button id="edTitle"></button><small id="saveStatus"></small></div>
+    <button class="iconBtn" id="edUndo" disabled>↶</button>
+    <button class="iconBtn" id="edRedo" disabled>↷</button>
+    <button class="iconBtn" id="edExport">⤴</button>
+    <button class="iconBtn" id="edLayers">≋</button>
+  </div>
+  <div class="edTop" id="edTextBar">
+    <button class="iconBtn" id="teCancel">✕</button>
+    <div class="edMid"><b id="teFontName">Шрифт</b></div>
+    <button class="iconBtn star" id="teFav">★</button>
+    <button class="iconBtn ok" id="teDone">✓</button>
+  </div>
+  <div id="canvasWrap">
+    <div id="stage"></div>
+    <textarea id="inlineText" hidden autocapitalize="sentences" spellcheck="false"></textarea>
+    <div id="vSizeWrap"><input type="range" id="vSize" min="16" max="320" value="96"></div>
+  </div>
+  <div id="slidesBar"></div>
+  <div id="sheet" hidden>
+    <div class="sheetHead"><b id="sheetTitle"></b><button class="iconBtn" id="sheetClose">✓</button></div>
+    <div class="sheetBody">
+      <!-- Фото -->
+      <div data-sheet="photo">
+        <div class="row"><button class="btn primary" id="phPick">Выбрать фото</button><button class="btn needPhoto" id="phFit">Вписать заново</button></div>
+        <h4>Эффекты для фото</h4>
+        <div class="fxGrid">
+          <button class="needPhoto" data-fxgroup="blur"><span>◌</span>Блюр</button>
+          <button class="needPhoto" data-fxgroup="dark"><span>◐</span>Затемнение</button>
+          <button class="needPhoto" data-fxgroup="filter"><span>◎</span>Фильтры</button>
+          <button class="needPhoto" data-fxgroup="cutout"><span>✂</span>Удалить фон</button>
+        </div>
+        <div class="row"><button class="btn needPhoto" id="phOrig">Вернуть оригинал</button><button class="btn danger needPhoto" id="phRemove">Убрать фото</button></div>
+        <button class="btn wide needPhoto" id="phStretch">Растянуть фото на все слайды (бесшовная карусель)</button>
+        <p class="hint">Фото можно двигать пальцем, а двумя пальцами — увеличивать и поворачивать</p>
+      </div>
+      <!-- Эффекты (то же, что в фото) -->
+      <div data-sheet="fx">
+        <div class="fxGrid">
+          <button data-fxgroup="blur"><span>◌</span>Блюр</button>
+          <button data-fxgroup="dark"><span>◐</span>Затемнение</button>
+          <button data-fxgroup="filter"><span>◎</span>Фильтры</button>
+          <button data-fxgroup="cutout"><span>✂</span>Удалить фон</button>
+        </div>
+        <p class="hint">Эффект применяется к фото текущего слайда</p>
+      </div>
+      <!-- Фон -->
+      <div data-sheet="bg">
+        <h4>Цвет фона</h4>
+        <div class="row swatches" data-swatch="bg"></div>
+        <h4>Затемнение фото под текст</h4>
+        <label class="slider"><span>Сила</span><input type="range" id="ovRange" min="0" max="100" value="0"><output id="ovOut">0</output></label>
+        <div class="row seg" id="ovMode">
+          <button data-v="all" class="on">Всё фото</button>
+          <button data-v="bottom">Снизу</button>
+          <button data-v="top">Сверху</button>
+        </div>
+      </div>
+      <!-- Шаблон слайда -->
+      <div data-sheet="tpl">
+        <div class="tpls" id="layoutList"></div>
+        <button class="btn primary wide" id="openGallery">Все шаблоны каруселей →</button>
+      </div>
+      <!-- Слайды -->
+      <div data-sheet="slides">
+        <div class="row">
+          <button class="btn" id="slideAdd">+ Слайд</button>
+          <button class="btn" id="slideDup">Копия</button>
+          <button class="btn icon" id="slideLeft">←</button>
+          <button class="btn icon" id="slideRight">→</button>
+          <button class="btn danger" id="slideDel">Удалить</button>
+        </div>
+        <div class="row seg" id="numberingSeg">
+          <button data-v="off" class="on">Без номеров</button>
+          <button data-v="on">Номера 1/5</button>
+        </div>
+        <button class="btn wide" id="fontAll">Шрифт выбранного текста → на все слайды</button>
+      </div>
+      <!-- Формат -->
+      <div data-sheet="format">
+        <div class="row seg big" id="formatSeg">
+          <button data-v="post" class="on">4×5<br><small>пост 1080×1350</small></button>
+          <button data-v="sq">1×1<br><small>1080×1080</small></button>
+          <button data-v="reel">9×16<br><small>Reels 1080×1920</small></button>
+        </div>
+        <p class="hint">Формат меняется для всех слайдов проекта</p>
+      </div>
+      <!-- Слои -->
+      <div data-sheet="layers"><div id="layersList"></div></div>
+      <!-- Шрифт -->
+      <div data-sheet="font">
+        <div id="fontList"></div>
+        <button class="btn wide" id="fontUpload">＋ Загрузить свой шрифт (TTF / OTF)</button>
+        <p class="hint">★ — в избранное: такие шрифты всегда первые</p>
+      </div>
+      <!-- Цвет текста -->
+      <div data-sheet="color">
+        <div class="row seg" data-k="fillType">
+          <button data-v="color">Цвет</button>
+          <button data-v="gradient">Градиент</button>
+          <button data-v="none">Только контур</button>
+        </div>
+        <div class="row swatches" data-swatch="color"></div>
+        <div class="when-grad">
+          <div class="row swatches" data-swatch="color2"><span class="lbl">2-й цвет</span></div>
+          <div class="row seg" data-k="gradDir"><button data-v="v">Сверху вниз</button><button data-v="h">Слева направо</button></div>
+        </div>
+        <label class="slider"><span>Прозрачность</span><input type="range" data-k="opacity" data-div="100" min="5" max="100"><output></output></label>
+        <label class="slider"><span>Обводка</span><input type="range" data-k="strokeW" min="0" max="24"><output></output></label>
+        <div class="row swatches" data-swatch="strokeColor"><span class="lbl">Цвет обводки</span></div>
+      </div>
+      <!-- Стиль -->
+      <div data-sheet="style">
+        <h4>Тень и свечение</h4>
+        <div class="row">
+          <button class="btn" id="glowBtn">✨ Свечение</button>
+          <button class="btn" id="shadowBtn">Тень</button>
+          <button class="btn" id="noShadowBtn">Без тени</button>
+        </div>
+        <label class="slider"><span>Мягкость</span><input type="range" data-k="shadow" min="0" max="80"><output></output></label>
+        <label class="slider"><span>Смещение</span><input type="range" data-k="shadowDist" min="0" max="40"><output></output></label>
+        <label class="slider"><span>Сила</span><input type="range" data-k="shadowOpacity" data-div="100" min="0" max="100"><output></output></label>
+        <div class="row swatches" data-swatch="shadowColor"><span class="lbl">Цвет</span></div>
+        <h4>Размытие текста</h4>
+        <label class="slider"><span>Размытие</span><input type="range" data-k="blur" min="0" max="40"><output></output></label>
+        <h4>Плашка под текстом</h4>
+        <div class="row seg" data-k="plate"><button data-v="false">Нет</button><button data-v="true">Есть</button></div>
+        <div class="when-plate">
+          <div class="row swatches" data-swatch="plateColor"></div>
+          <label class="slider"><span>Прозрачность</span><input type="range" data-k="plateOpacity" data-div="100" min="5" max="100"><output></output></label>
+          <label class="slider"><span>Скругление</span><input type="range" data-k="plateRadius" min="0" max="100"><output></output></label>
+          <label class="slider"><span>Отступы</span><input type="range" data-k="platePad" min="6" max="90"><output></output></label>
+          <label class="slider"><span>Матовое стекло</span><input type="range" data-k="plateBlur" min="0" max="40"><output></output></label>
+        </div>
+      </div>
+      <!-- Размер и выравнивание -->
+      <div data-sheet="align">
+        <div class="row seg" data-k="align"><button data-v="left">Слева</button><button data-v="center">По центру</button><button data-v="right">Справа</button></div>
+        <div class="row"><button class="btn" data-toggle="bold"><b>Жирный</b></button><button class="btn" data-toggle="italic"><i>Курсив</i></button></div>
+        <label class="slider"><span>Размер</span><input type="range" data-k="size" min="16" max="320"><output></output></label>
+        <label class="slider"><span>Межстрочный</span><input type="range" data-k="lineHeight" data-div="100" min="70" max="220"><output></output></label>
+        <label class="slider"><span>Межбуквенный</span><input type="range" data-k="spacing" min="-10" max="60"><output></output></label>
+      </div>
+      <!-- Пресеты -->
+      <div data-sheet="presets">
+        <div class="presets" id="presetsList"></div>
+        <button class="btn wide" id="savePresetBtn">+ Сохранить текущий стиль как пресет</button>
+      </div>
+    </div>
+  </div>
+  <div class="toolrow" id="toolRow">
+    <button data-tool="photo"><span>🖼</span>Фотоплёнка</button>
+    <button data-tool="text"><span>Aa</span>Текст</button>
+    <button data-tool="bg"><span>▨</span>Фон</button>
+    <button data-tool="fx"><span>◌</span>Эффекты</button>
+    <button data-tool="tpl"><span>▦</span>Шаблон</button>
+    <button data-tool="slides"><span>❐</span>Слайды</button>
+    <button data-tool="grid"><span>#</span>Сетка</button>
+  </div>
+  <div class="toolrow" id="textRow">
+    <button data-tool="edit"><span>✎</span>Изменить</button>
+    <button data-tool="font"><span>Aa</span>Шрифт</button>
+    <button data-tool="color"><span>●</span>Цвет</button>
+    <button data-tool="style"><span>✨</span>Стиль</button>
+    <button data-tool="align"><span>≡</span>Размер</button>
+    <button data-tool="presets"><span>★</span>Пресеты</button>
+    <button data-tool="dup"><span>⧉</span>Копия</button>
+    <button data-tool="del"><span>🗑</span>Удалить</button>
+    <button data-tool="done"><span>✓</span>Готово</button>
+  </div>
+  <div id="fontChips"></div>
+</section>
+
+<!-- ============ ОКНА ============ -->
+<div id="exportModal" class="modal" hidden>
+  <div class="card">
+    <h2>Экспорт</h2>
+    <div class="radioList" id="exSize">
+      <button data-v="1" class="on"><i></i><span id="exStd">Стандартный</span><em>FULL HD</em></button>
+      <button data-v="2"><i></i><span id="exBig">Большой</span><em>4K</em></button>
+    </div>
+    <p class="hint" id="exCount"></p>
+    <button class="btn primary wide" id="exSave">Подготовить</button>
+    <div id="exResult" hidden>
+      <div id="exGrid"></div>
+      <p class="hint">Кнопка ниже → «Сохранить изображения». Одну картинку можно сохранить, зажав её пальцем</p>
+      <button class="btn primary wide" id="exShare">Сохранить в Фото</button>
+      <button class="btn wide" id="exBack">Другой размер</button>
+    </div>
+    <button class="textBtn" id="exClose">Отмена</button>
   </div>
 </div>
 
 <div id="colorSheet" hidden>
-  <div class="csInner">
-    <div class="row csTop">
-      <span id="csPreview"></span>
-      <input id="csHex" maxlength="7" autocapitalize="off" autocomplete="off" spellcheck="false">
-      <button class="btn primary" id="csDone">Готово</button>
-    </div>
-    <h4>Избранное</h4>
-    <div class="csGrid" id="csFav"></div>
-    <button class="btn wide" id="csAddFav">♥ Добавить текущий цвет в избранное</button>
-    <h4>Палитра</h4>
-    <div class="csGrid" id="csGrid"></div>
-    <div class="row">
-      <label class="btn colorbtn">🌈 Спектр<input type="color" id="csNative"></label>
-      <button class="btn" id="csPick">💧 Пипетка со слайда</button>
-    </div>
+  <div class="row csTop">
+    <span id="csPreview"></span>
+    <input id="csHex" maxlength="7" autocapitalize="off" autocomplete="off" spellcheck="false">
+    <button class="btn primary" id="csDone">Готово</button>
+  </div>
+  <h4>Избранное</h4>
+  <div class="csGrid" id="csFav"></div>
+  <button class="btn wide" id="csAddFav">♥ Добавить текущий цвет в избранное</button>
+  <h4>Палитра</h4>
+  <div class="csGrid" id="csGrid"></div>
+  <div class="row">
+    <label class="btn colorbtn">🌈 Спектр<input type="color" id="csNative"></label>
+    <button class="btn" id="csPick">💧 Пипетка со слайда</button>
   </div>
 </div>
-<div id="toast" hidden></div>
 
-<div id="projects" hidden>
-  <div class="pmInner">
-    <div class="row pmHead"><b>Проекты</b><button class="btn" id="pmClose">Закрыть</button></div>
-    <label class="pmLbl">Название открытого проекта</label>
-    <div class="row"><input id="pmName" autocomplete="off"><button class="btn primary" id="pmNew">+ Новый</button></div>
-    <p class="hint">Всё сохраняется само, каждые несколько секунд. Нажмите на проект, чтобы открыть.</p>
-    <div id="pmList"></div>
-    <h4>Резервная копия</h4>
-    <div class="row">
-      <button class="btn" id="bkExport">Сохранить копию всего</button>
-      <label class="btn file">Восстановить<input type="file" id="bkImport" hidden></label>
-    </div>
-    <p class="hint">В копии — все проекты, шрифты, пресеты и избранные цвета. Сохраните файл в «Файлы» или отправьте себе в Telegram — пригодится при смене телефона.</p>
-  </div>
-</div>
+<div id="busy" hidden><div><i></i><span></span></div></div>
+<div id="toast" hidden></div>
+<input type="file" id="globalPhotoInput" accept="image/*" hidden>
+<input type="file" id="fontInput" multiple hidden>
 
 <script src="vendor/konva.min.js"></script>
 <script src="vendor/stackblur.min.js"></script>
-<script src="app.js"></script>
+<script src="js/util.js"></script>
+<script src="js/fx.js"></script>
+<script src="js/seg.js"></script>
+<script src="js/templates.js"></script>
+<script src="js/phototool.js"></script>
+<script src="js/editor.js"></script>
+<script src="js/main.js"></script>
 </body>
 </html>
