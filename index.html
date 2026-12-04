@@ -96,12 +96,23 @@
 
 <!-- ============ ПРОЕКТЫ ============ -->
 <section id="projects" class="screen dark">
-  <header class="darkHead">
+  <header class="darkHead" id="pmHead">
     <button class="roundBtn" id="pmClose">✕</button>
-    <span class="pillTitle">Проекты</span>
+    <span class="pillTitle" id="pmTitle">Проекты</span>
     <span class="sp"></span>
+    <button class="roundBtn" id="pmSelect" aria-label="Выбрать">✓</button>
     <button class="roundBtn blue" id="pmNew">+</button>
   </header>
+  <header class="darkHead" id="pmSelHead" hidden>
+    <button class="roundBtn" id="pmSelClose">✕</button>
+    <span class="pmSelCount" id="pmSelCount">Выбрано: 0</span>
+    <span class="sp"></span>
+    <button class="roundBtn" id="pmSelDel" aria-label="Удалить">🗑</button>
+    <button class="roundBtn" id="pmSelShare" aria-label="Скачать">⤓</button>
+    <button class="roundBtn" id="pmSelMore" aria-label="Ещё">⋯</button>
+  </header>
+  <div class="pmFolders" id="pmFolders"></div>
+  <p class="pmHint" id="pmHint">Удерживайте проект, чтобы перетащить его. Нажмите на открытую папку, чтобы переименовать её.</p>
   <div id="pmList"></div>
   <nav class="tabbar darkbar">
     <button data-nav="home"><span><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg></span>Главная</button>
@@ -480,6 +491,7 @@
 </div>
 
 <div id="busy" hidden><div><i></i><span></span></div></div>
+<div id="actSheet" class="actSheet" hidden><div class="asBox"><div class="asTitle" id="asTitle"></div><div id="asItems"></div><button class="asCancel" id="asCancel">Отмена</button></div></div>
 <div id="toast" hidden></div>
 <input type="file" id="globalPhotoInput" accept="image/*" hidden>
 <input type="file" id="fontInput" multiple hidden>
@@ -487,6 +499,7 @@
 
 <script src="vendor/konva.min.js"></script>
 <script src="vendor/stackblur.min.js"></script>
+<script src="vendor/sortable.min.js"></script>
 <script src="js/util.js"></script>
 <script src="js/fx.js"></script>
 <script src="js/seg.js"></script>

@@ -1583,7 +1583,7 @@ async function autosave(force) {
   saving = true;
   try {
     const { full, meta } = await serialize();
-    await S.idb.put(full, 'projects'); await S.idb.put(meta, 'pmeta');
+    await S.idb.put(full, 'projects'); { const old = await S.idb.get(meta.id, 'pmeta').catch(() => null); if (!old && project.folder) meta.folder = project.folder; await S.idb.put(Object.assign({}, old || {}, meta), 'pmeta'); }
     lastSig = sig; S.ls.set('lastProject', project.id);
     setStatus('✓ сохранено');
     renderBar();
@@ -1639,12 +1639,35 @@ function loadDeck(deck, meta) {
 }
 // новые проекты
 S.ed = {
-  newProject(key = 'post', photoCanvas) {
+  newProject(key = 'post', photoCanvas, folder) {
     const f = getFmt(key);
     const s = { bgColor: '#ffffff', texts: [] };
     if (photoCanvas) { const sc = Math.max(f.w / photoCanvas.width, f.h / photoCanvas.height); s.photo = { src: photoCanvas, orig: photoCanvas, attrs: { x: f.w / 2, y: f.h / 2, scaleX: sc, scaleY: sc, rotation: 0 } }; }
     loadDeck({ fmtKey: key, numbering: false, slides: [s] });
+    if (folder) project.folder = folder;
     lastSig = '';
+  },
+  // картинки всех слайдов нескольких проектов (для «Скачать» в списке проектов)
+  async renderProjectFiles(ids, scale = 1) {
+    if (editing) finishEdit();
+    await autosave(true);
+    const files = [];
+    S.busy('Готовлю картинки…');
+    try {
+      for (const id of ids) {
+        if (!(await openProject(id))) continue;
+        await new Promise(r => setTimeout(r, 60));
+        saveCurrent();
+        const base = (project.name || 'project').replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 40) || 'project';
+        for (let i = 0; i < slides.length; i++) {
+          restore(slides[i], i); refreshPlates();
+          const blob = await S.toBlob(renderSlideCanvas(scale), 'image/jpeg', 0.95);
+          files.push(new File([blob], `${base}-${String(i + 1).padStart(2, '0')}.jpg`, { type: 'image/jpeg' }));
+        }
+      }
+    } catch (e) { S.toast('Не удалось подготовить картинки'); }
+    finally { S.busy(null); }
+    return files;
   },
   async newFromTemplate(tpl) {
     await S.fontsReady;
