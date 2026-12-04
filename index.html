@@ -19,20 +19,46 @@
 <!-- ============ ГЛАВНАЯ ============ -->
 <section id="home" class="screen light on">
   <header class="homeHead">
-    <h1>Студия</h1>
-    <button class="iconBtn" data-act="projects" aria-label="Проекты">❐</button>
+    <div>
+      <p class="hello" id="hello">Добрый день</p>
+      <h1>Студия</h1>
+    </div>
+    <button class="circleBtn" data-act="projects" aria-label="Проекты">
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg>
+    </button>
   </header>
+
+  <button class="hero" data-act="carousel">
+    <div class="heroText">
+      <b>Новая карусель</b>
+      <span>Слайды, тексты, свои шрифты — офлайн</span>
+      <em>Создать →</em>
+    </div>
+    <div class="heroArt"><i></i><i></i><i></i></div>
+  </button>
+
   <div class="tiles">
-    <button class="tile" data-act="dark"><div class="tileArt t-dark"><i></i></div><span>Затемнение</span></button>
-    <button class="tile" data-act="blur"><div class="tileArt t-blur"><i></i><b></b></div><span>Блюр</span></button>
-    <button class="tile" data-act="text"><div class="tileArt t-text">Aa</div><span>Текст</span></button>
-    <button class="tile" data-act="cutout"><div class="tileArt t-cut"><i></i></div><span>Удалить фон</span></button>
-    <button class="tile" data-act="carousel"><div class="tileArt t-car"><i></i><i></i><i></i></div><span>Пост Карусель</span></button>
-    <button class="tile" data-act="reels"><div class="tileArt t-reel"><i></i></div><span>Обложка Reels</span></button>
-    <button class="tile" data-act="filter"><div class="tileArt t-film"><i></i></div><span>Фильтры</span></button>
-    <button class="tile" data-act="templates"><div class="tileArt t-tpl"><i></i><i></i><i></i><i></i></div><span>Шаблоны</span></button>
+    <button class="tile" data-act="dark"><div class="tileArt"><svg viewBox="0 0 100 100"><defs><linearGradient id="gSky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f6d6b8"/><stop offset="1" stop-color="#e9a982"/></linearGradient></defs><rect width="100" height="100" fill="url(#gSky)"/><circle cx="66" cy="38" r="12" fill="#fff4e0"/><path d="M0 70 Q25 52 50 64 T100 58 V100 H0Z" fill="#b9775a"/><path d="M0 82 Q30 70 60 80 T100 76 V100 H0Z" fill="#8d5643"/><rect x="50" width="50" height="100" fill="#1b1410" opacity=".55"/><line x1="50" y1="0" x2="50" y2="100" stroke="#fff" stroke-width="1.5" opacity=".9"/></svg></div><span>Затемнение</span></button>
+
+    <button class="tile" data-act="blur"><div class="tileArt"><svg viewBox="0 0 100 100"><defs><filter id="fBl" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="4"/></filter><clipPath id="cL"><rect width="50" height="100"/></clipPath><clipPath id="cR"><rect x="50" width="50" height="100"/></clipPath></defs><rect width="100" height="100" fill="#efe7da"/><g clip-path="url(#cL)"><rect y="70" width="100" height="30" fill="#c9b79c"/><path d="M50 26 C38 26 36 40 38 46 C30 54 28 76 50 80 C72 76 70 54 62 46 C64 40 62 26 50 26Z" fill="#b5c44a"/><path d="M50 18 q3 4 1 9" stroke="#6b5a3a" stroke-width="2.5" fill="none"/></g><g clip-path="url(#cR)" filter="url(#fBl)"><rect y="70" width="100" height="30" fill="#c9b79c"/><path d="M50 26 C38 26 36 40 38 46 C30 54 28 76 50 80 C72 76 70 54 62 46 C64 40 62 26 50 26Z" fill="#b5c44a"/></g></svg></div><span>Блюр</span></button>
+
+    <button class="tile" data-act="text"><div class="tileArt"><svg viewBox="0 0 100 100"><defs><linearGradient id="gTx" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7c2230"/><stop offset="1" stop-color="#4a1019"/></linearGradient></defs><rect width="100" height="100" fill="url(#gTx)"/><text x="50" y="60" text-anchor="middle" font-family="Georgia,serif" font-size="40" fill="#f6e9dc">Aa</text><rect x="30" y="70" width="40" height="3" rx="1.5" fill="#f6e9dc" opacity=".5"/></svg></div><span>Текст</span></button>
+
+    <button class="tile" data-act="cutout"><div class="tileArt"><svg viewBox="0 0 100 100"><defs><pattern id="pCh" width="12" height="12" patternUnits="userSpaceOnUse"><rect width="12" height="12" fill="#fff"/><rect width="6" height="6" fill="#e4e4e8"/><rect x="6" y="6" width="6" height="6" fill="#e4e4e8"/></pattern><linearGradient id="gBag" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f4f0ea"/><stop offset="1" stop-color="#d6cbbb"/></linearGradient></defs><rect width="100" height="100" fill="url(#pCh)"/><path d="M38 40 C38 22 62 22 62 40" stroke="#cfc4b4" stroke-width="4" fill="none"/><path d="M28 42 H72 L68 80 Q50 86 32 80Z" fill="url(#gBag)"/><path d="M28 42 H72 L68 80 Q50 86 32 80Z" fill="none" stroke="#0a84ff" stroke-width="1.5" stroke-dasharray="4 3"/></svg></div><span>Удалить фон</span></button>
+
+    <button class="tile" data-act="reels"><div class="tileArt"><svg viewBox="0 0 100 100"><defs><linearGradient id="gRl" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3b3f63"/><stop offset="1" stop-color="#c0738a"/></linearGradient></defs><rect width="100" height="100" fill="url(#gRl)"/><rect x="33" y="14" width="34" height="72" rx="7" fill="#fff" opacity=".18" stroke="#fff" stroke-width="2"/><path d="M45 42 L59 50 L45 58Z" fill="#fff"/><rect x="38" y="70" width="24" height="3" rx="1.5" fill="#fff" opacity=".8"/></svg></div><span>Обложка Reels</span></button>
+
+    <button class="tile" data-act="filter"><div class="tileArt"><svg viewBox="0 0 100 100"><defs><linearGradient id="gFl" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#d9a066"/><stop offset="1" stop-color="#5b6e7d"/></linearGradient><filter id="fGr"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2"/><feColorMatrix values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 .35 0"/><feComposite in2="SourceGraphic" operator="in"/></filter></defs><rect width="100" height="100" fill="url(#gFl)"/><rect width="100" height="100" filter="url(#fGr)"/><rect x="0" y="0" width="100" height="12" fill="#1a1a1a" opacity=".85"/><rect x="0" y="88" width="100" height="12" fill="#1a1a1a" opacity=".85"/><g fill="#f0e6d8" opacity=".9"><rect x="6" y="3" width="8" height="6" rx="1"/><rect x="24" y="3" width="8" height="6" rx="1"/><rect x="42" y="3" width="8" height="6" rx="1"/><rect x="60" y="3" width="8" height="6" rx="1"/><rect x="78" y="3" width="8" height="6" rx="1"/><rect x="6" y="91" width="8" height="6" rx="1"/><rect x="24" y="91" width="8" height="6" rx="1"/><rect x="42" y="91" width="8" height="6" rx="1"/><rect x="60" y="91" width="8" height="6" rx="1"/><rect x="78" y="91" width="8" height="6" rx="1"/></g></svg></div><span>Фильтры</span></button>
+
+    <button class="tile" data-act="templates"><div class="tileArt"><svg viewBox="0 0 100 100"><rect width="100" height="100" fill="#efe9ff"/><rect x="14" y="14" width="33" height="40" rx="6" fill="#ecd3f8"/><text x="30.5" y="38" text-anchor="middle" font-family="Georgia,serif" font-weight="700" font-size="9" fill="#7a1f3d">ИДЕЯ</text><rect x="53" y="14" width="33" height="40" rx="6" fill="#fff"/><rect x="58" y="22" width="20" height="3" rx="1.5" fill="#222"/><rect x="58" y="28" width="14" height="3" rx="1.5" fill="#bbb"/><rect x="14" y="60" width="33" height="26" rx="6" fill="#f1ead8"/><rect x="53" y="60" width="33" height="26" rx="6" fill="#5d9ee0"/></svg></div><span>Шаблоны</span></button>
+
+    <button class="tile" data-act="photo"><div class="tileArt"><svg viewBox="0 0 100 100"><defs><linearGradient id="gPh" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e3f0ff"/><stop offset="1" stop-color="#cfe2ff"/></linearGradient></defs><rect width="100" height="100" fill="url(#gPh)"/><rect x="24" y="32" width="52" height="38" rx="8" fill="#0a84ff"/><rect x="40" y="26" width="20" height="8" rx="3" fill="#0a84ff"/><circle cx="50" cy="51" r="11" fill="#fff"/><circle cx="50" cy="51" r="6" fill="#0a84ff"/></svg></div><span>С фото</span></button>
   </div>
-  <h2 id="recentHead" class="link" hidden>Мои проекты ›</h2>
+
+  <div class="secHead" data-act="templates"><h2>Шаблоны</h2><span>Все ›</span></div>
+  <div id="homeTpl" class="hscroll"></div>
+
+  <div class="secHead" id="recentHead" hidden><h2>Мои проекты</h2><span>Все ›</span></div>
   <div id="recent" class="hscroll" hidden></div>
   <div class="homeNote">
     <p>Всё работает без интернета. Проекты, шрифты и пресеты хранятся только на этом телефоне.</p>
@@ -43,13 +69,13 @@
     <p class="hint" id="version"></p>
   </div>
   <div class="fab">
-    <button class="fabMain" data-act="photo">📷 Начать с фото</button>
-    <button class="fabAlt" data-act="filter">◎ Фильтры</button>
+    <button class="fabMain" data-act="photo"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>Начать с фото</button>
+    <button class="fabAlt" data-act="filter"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="10" r="5"/><circle cx="15" cy="10" r="5"/><circle cx="12" cy="15" r="5"/></svg>Фильтры</button>
   </div>
   <nav class="tabbar">
-    <button data-nav="home" class="on"><span>⌂</span>Главная</button>
-    <button data-nav="templates"><span>▦</span>Шаблоны</button>
-    <button data-nav="projects"><span>❐</span>Проекты</button>
+    <button data-nav="home" class="on"><span><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg></span>Главная</button>
+    <button data-nav="templates"><span><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="8" height="10" rx="2"/><rect x="13" y="3" width="8" height="6" rx="2"/><rect x="13" y="11" width="8" height="10" rx="2"/><rect x="3" y="15" width="8" height="6" rx="2"/></svg></span>Шаблоны</button>
+    <button data-nav="projects"><span><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="14" height="14" rx="3"/><path d="M4 16V6a2 2 0 0 1 2-2h10"/></svg></span>Проекты</button>
   </nav>
 </section>
 
@@ -61,9 +87,9 @@
   </header>
   <div id="tplSections"></div>
   <nav class="tabbar darkbar">
-    <button data-nav="home"><span>⌂</span>Главная</button>
-    <button data-nav="templates" class="on"><span>▦</span>Шаблоны</button>
-    <button data-nav="projects"><span>❐</span>Проекты</button>
+    <button data-nav="home"><span><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg></span>Главная</button>
+    <button data-nav="templates" class="on"><span><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="8" height="10" rx="2"/><rect x="13" y="3" width="8" height="6" rx="2"/><rect x="13" y="11" width="8" height="10" rx="2"/><rect x="3" y="15" width="8" height="6" rx="2"/></svg></span>Шаблоны</button>
+    <button data-nav="projects"><span><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="14" height="14" rx="3"/><path d="M4 16V6a2 2 0 0 1 2-2h10"/></svg></span>Проекты</button>
   </nav>
 </section>
 
@@ -77,9 +103,9 @@
   </header>
   <div id="pmList"></div>
   <nav class="tabbar darkbar">
-    <button data-nav="home"><span>⌂</span>Главная</button>
-    <button data-nav="templates"><span>▦</span>Шаблоны</button>
-    <button data-nav="projects" class="on"><span>❐</span>Проекты</button>
+    <button data-nav="home"><span><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg></span>Главная</button>
+    <button data-nav="templates"><span><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="8" height="10" rx="2"/><rect x="13" y="3" width="8" height="6" rx="2"/><rect x="13" y="11" width="8" height="10" rx="2"/><rect x="3" y="15" width="8" height="6" rx="2"/></svg></span>Шаблоны</button>
+    <button data-nav="projects" class="on"><span><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="14" height="14" rx="3"/><path d="M4 16V6a2 2 0 0 1 2-2h10"/></svg></span>Проекты</button>
   </nav>
 </section>
 

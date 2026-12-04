@@ -5,7 +5,7 @@ const S = window.S;
 const { $, $$ } = S;
 
 // ---------- Навигация ----------
-S.goHome = () => { S.show('home'); renderRecent(); };
+S.goHome = () => { S.show('home'); renderRecent(); renderHomeTpl(); };
 $$('.tabbar button[data-nav]').forEach(b => b.addEventListener('click', () => {
   const n = b.dataset.nav;
   if (n === 'home') S.goHome();
@@ -179,6 +179,26 @@ $('bkImport').addEventListener('change', async e => {
   alert('Копия восстановлена. Приложение перезапустится.');
   location.reload();
 });
+
+// шаблоны на главной
+function renderHomeTpl() {
+  const box = $('homeTpl');
+  if (box.dataset.ready) return;
+  box.dataset.ready = '1';
+  S.TEMPLATES.filter(t => t.section !== 'Базовые').slice(0, 10).forEach(t => {
+    const card = document.createElement('button'); card.className = 'tplCard ' + t.fmt;
+    const img = document.createElement('img'); img.alt = t.name;
+    const badge = document.createElement('span'); badge.className = 'badge'; badge.textContent = '❐ ' + t.slides.length;
+    card.append(img, badge);
+    card.addEventListener('click', () => S.ed.newFromTemplate(t));
+    box.appendChild(card);
+    requestIdleOrTimeout(() => { img.src = thumbCache[t.id] || (thumbCache[t.id] = S.renderTemplateThumb(t)); });
+  });
+}
+{
+  const h = new Date().getHours();
+  $('hello').textContent = h < 5 ? 'Доброй ночи' : h < 12 ? 'Доброе утро' : h < 18 ? 'Добрый день' : 'Добрый вечер';
+}
 
 // ---------- Запуск ----------
 $('version').textContent = 'Версия ' + S.VERSION;
