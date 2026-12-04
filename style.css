@@ -373,3 +373,8 @@ html,body{background:#ececf0}
 .chkBox.on{background:#f2b500;border-color:#f2b500}
 .chkBox.on::after{content:"";position:absolute;left:9px;top:4px;width:7px;height:13px;border:solid #fff;border-width:0 3px 3px 0;transform:rotate(45deg)}
 .chkDel{border:0;background:none;font-size:24px;color:#8e8e93;width:30px;padding:0}
+
+.needBgPhoto{display:none!important}
+.has-photo .needBgPhoto{display:flex!important}
+#bgPhotoDel.needBgPhoto{margin-bottom:10px}
+.has-photo #bgPhotoDel{display:block!important}

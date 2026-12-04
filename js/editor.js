@@ -132,9 +132,9 @@ function drawGrid() {
 function setPhotoCanvas(src, orig, attrs) {
   if (photo) { photo.destroy(); photo = null; }
   photoSrc = src; photoOrig = orig || src;
-  if (!src) { layer.batchDraw(); return; }
-  photo = new Konva.Image({ image: src, width: src.width, height: src.height, offsetX: src.width / 2, offsetY: src.height / 2, draggable: true, name: 'photo' });
-  layer.add(photo); photo.zIndex(1);
+  if (!src) { syncBgPhotoBtn(); layer.batchDraw(); return; }
+  photo = new Konva.Image({ image: src, width: src.width, height: src.height, offsetX: src.width / 2, offsetY: src.height / 2, draggable: true, name: 'photo', sceneFunc: smoothImageScene });
+  layer.add(photo); photo.zIndex(1); syncBgPhotoBtn();
   if (attrs) photo.setAttrs(attrs); else coverFit();
   photo.on('dragstart', () => checkpoint());
   photo.on('dragend', () => { refreshPlates(); layer.batchDraw(); });
@@ -286,18 +286,27 @@ function createImageItem(c, pos, L = layer, f = fmt) {
   if (L === layer) { n.on('dragstart transformstart', () => checkpoint()); n.on('transformend', () => { applyFrame(n); layer.batchDraw(); }); tr.moveToTop(); }
   return n;
 }
-// фото с рамкой: сначала фото, потом рамка поверх его края — край получается гладким
-function framedScene(ctx, shape) {
-  const w = shape.width(), h = shape.height(), img = shape.image();
-  if (img) ctx.drawImage(img, 0, 0, w, h);
-  ctx.beginPath(); ctx.rect(0, 0, w, h); ctx.closePath();
-  ctx.strokeShape(shape);
+// Картинка рисуется как заливка прямоугольника узором: у повёрнутой картинки
+// края сглаживаются в любом браузере (Safari не сглаживает края drawImage).
+const patCache = new WeakMap();
+function smoothImageScene(ctx, shape) {
+  const img = shape.image(); if (!img) return;
+  const w = shape.width(), h = shape.height(), iw = img.width || img.naturalWidth, ih = img.height || img.naturalHeight;
+  const c = ctx._context;
+  let pat = patCache.get(img);
+  if (!pat) { try { pat = c.createPattern(img, 'no-repeat'); patCache.set(img, pat); } catch (_) { pat = null; } }
+  if (pat && iw && ih) {
+    if (pat.setTransform) pat.setTransform(new DOMMatrix([w / iw, 0, 0, h / ih, 0, 0]));
+    c.fillStyle = pat; c.beginPath(); c.rect(0, 0, w, h); c.fill();
+  } else c.drawImage(img, 0, 0, w, h);
+  if (shape.strokeEnabled() && shape.strokeWidth() > 0 && shape.stroke()) { ctx.beginPath(); ctx.rect(0, 0, w, h); ctx.closePath(); ctx.strokeShape(shape); }
 }
+const framedScene = smoothImageScene;
 // рамка фото: часть самого слоя, двигается и поворачивается вместе с фото
 function applyFrame(n) {
   const fr = n.getAttr('frame');
   if (fr && fr.w) { n.setAttrs({ stroke: fr.c, strokeWidth: fr.w / Math.abs(n.scaleX() || 1), strokeEnabled: true, lineJoin: 'miter' }); n.sceneFunc(framedScene); }
-  else { n.strokeEnabled(false); n.sceneFunc(null); }
+  else { n.strokeEnabled(false); n.sceneFunc(smoothImageScene); }
 }
 function setLocked(n, v) {
   n.setAttr('locked', !!v);
@@ -507,6 +516,7 @@ $$('.toolrow button[data-tool]').forEach(b => b.addEventListener('click', () => 
   if (t === 'imgreplace') { replaceImage(); return; }
   if (t === 'data') { openDataSheet(); return; }
   if (t === 'copy') { copyItem(); return; }
+  if (t === 'bgdel') { removeBgPhoto(); return; }
   if (t === 'case') {
     if (!isText()) return;
     const order = ['none', 'upper', 'lower'], c = selected.getAttr('st').tcase || 'none', nx = order[(order.indexOf(c) + 1) % 3];
@@ -1143,7 +1153,18 @@ $('phPick').addEventListener('click', async () => {
 });
 $('phFit').addEventListener('click', () => { if (!photo) return; checkpoint(); coverFit(); refreshPlates(); });
 $('phOrig').addEventListener('click', () => { if (!photo || photoOrig === photoSrc) return; checkpoint(); const a = photo.getAttrs(); setPhotoCanvas(photoOrig, photoOrig, { x: a.x, y: a.y, scaleX: a.scaleX, scaleY: a.scaleY, rotation: a.rotation }); refreshPlates(); });
-$('phRemove').addEventListener('click', () => { if (!photo) return; checkpoint(); if (selected === photo) select(null); setPhotoCanvas(null); refreshPlates(); syncPhotoSheet(); });
+function removeBgPhoto() {
+  if (!photo) { S.toast('Фонового фото нет'); return; }
+  checkpoint(); if (selected === photo) select(null);
+  const wasPh = photoSrc && photoSrc.__placeholder;
+  setPhotoCanvas(null);
+  if (wasPh && ov.dark) { ov.dark = 0; updateOverlay(); syncBgControls(); }
+  refreshPlates(); syncPhotoSheet(); syncBgPhotoBtn(); saveThumbSoon();
+  S.toast('Фоновое фото убрано — остался цвет фона');
+}
+function syncBgPhotoBtn() { document.body.classList.toggle('has-photo', !!photo); }
+$('phRemove').addEventListener('click', removeBgPhoto);
+$('bgPhotoDel').addEventListener('click', removeBgPhoto);
 $('phStretch').addEventListener('click', () => stretchPhoto());
 $$('[data-fxgroup]').forEach(b => b.addEventListener('click', () => runFxOn(b.dataset.fxgroup)));
 function runFxOn(g) {
