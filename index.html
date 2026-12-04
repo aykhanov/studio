@@ -17,9 +17,30 @@
 <body>
 <div id="app">
   <div id="canvasWrap"><div id="stage"></div></div>
+  <div id="slidesBar"></div>
 
   <div id="panel">
     <!-- Фото -->
+    <section data-panel="slides">
+      <div class="row">
+        <button class="btn" id="slideAdd">+ Слайд</button>
+        <button class="btn" id="slideDup">Копия</button>
+        <button class="btn icon" id="slideLeft">←</button>
+        <button class="btn icon" id="slideRight">→</button>
+        <button class="btn danger" id="slideDel">Удалить</button>
+      </div>
+      <h4>Шаблон для этого слайда</h4>
+      <div class="tpls" id="tplList"></div>
+      <button class="btn primary wide" id="newCarousel">Новая карусель из шаблона (5 слайдов)</button>
+      <h4>Для всей карусели</h4>
+      <button class="btn wide" id="stretchPhoto">Растянуть фото этого слайда на все слайды (бесшовная карусель)</button>
+      <button class="btn wide" id="fontAll">Шрифт выбранного текста → на все слайды</button>
+      <div class="row seg" id="numberingSeg">
+        <button data-v="off" class="on">Без номеров</button>
+        <button data-v="on">Номера 1/5</button>
+      </div>
+    </section>
+
     <section data-panel="photo">
       <div class="row">
         <label class="btn primary file">Выбрать фото<input id="photoInput" type="file" accept="image/*" hidden></label>
@@ -136,13 +157,15 @@
         <button data-v="post" class="on">Карусель<br><small>1080×1350</small></button>
         <button data-v="reel">Обложка Reels<br><small>1080×1920</small></button>
       </div>
-      <label class="slider"><span>Фон</span><input type="color" id="bgColor" value="#1c1c1e"></label>
+      <h4>Цвет фона</h4>
+      <div class="row swatches" data-swatch="bg"><input type="color" id="bgColor" value="#1c1c1e"></div>
       <button class="btn danger wide" id="clearBtn">Очистить слайд</button>
       <p class="hint" id="version"></p>
     </section>
   </div>
 
   <nav id="toolbar">
+    <button data-tool="slides"><span>❐</span>Слайды</button>
     <button data-tool="photo" class="on"><span>🖼</span>Фото</button>
     <button data-tool="text"><span>Aa</span>Текст</button>
     <button data-tool="format"><span>▭</span>Формат</button>
@@ -154,12 +177,33 @@
   <div class="sheet">
     <p class="hint">Способ 1: зажмите картинку пальцем → «Сохранить в Фото»<br>Способ 2: кнопка ниже → в меню выберите «Сохранить изображение»</p>
     <img id="preview" alt="">
+    <div id="previewGrid"></div>
     <div class="row">
       <button class="btn primary" id="shareBtn">Поделиться / сохранить</button>
       <button class="btn" id="closeModal">Закрыть</button>
     </div>
   </div>
 </div>
+
+<div id="colorSheet" hidden>
+  <div class="csInner">
+    <div class="row csTop">
+      <span id="csPreview"></span>
+      <input id="csHex" maxlength="7" autocapitalize="off" autocomplete="off" spellcheck="false">
+      <button class="btn primary" id="csDone">Готово</button>
+    </div>
+    <h4>Избранное</h4>
+    <div class="csGrid" id="csFav"></div>
+    <button class="btn wide" id="csAddFav">♥ Добавить текущий цвет в избранное</button>
+    <h4>Палитра</h4>
+    <div class="csGrid" id="csGrid"></div>
+    <div class="row">
+      <label class="btn colorbtn">🌈 Спектр<input type="color" id="csNative"></label>
+      <button class="btn" id="csPick">💧 Пипетка со слайда</button>
+    </div>
+  </div>
+</div>
+<div id="toast" hidden></div>
 
 <script src="vendor/konva.min.js"></script>
 <script src="vendor/stackblur.min.js"></script>

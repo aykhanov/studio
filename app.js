@@ -1,6 +1,6 @@
 (() => {
 'use strict';
-const VERSION = '0.3';
+const VERSION = '0.4';
 
 Konva.hitOnDragEnabled = true;
 Konva.captureTouchEventsEnabled = true;
@@ -336,6 +336,12 @@ function select(node) {
   layer.batchDraw();
 }
 stage.on('click tap', e => {
+  if (picking) {
+    const k = picking; picking = null;
+    const pos = stage.getPointerPosition();
+    if (pos) { const c = pickColorAt(pos); applyColor(k, c); toast('Цвет ' + c.toUpperCase()); openColorSheet(k); }
+    return;
+  }
   const n = e.target;
   if (n.getParent() && n.getParent().className === 'Transformer') return;
   if (n === stage || n === bg) { select(null); return; }
@@ -453,24 +459,6 @@ $$('[data-toggle]', tc).forEach(b => b.addEventListener('click', () => {
   setStyle({ [k]: !st[k] });
   b.classList.toggle('on', selected.getAttr('st')[k]);
 }));
-// палитры
-$$('[data-swatch]', document).forEach(row => {
-  const k = row.dataset.swatch, input = row.querySelector('input');
-  SWATCHES.forEach(c => {
-    const b = document.createElement('button');
-    b.style.background = c; b.dataset.c = c; b.type = 'button';
-    row.insertBefore(b, input);
-  });
-  row.addEventListener('click', e => {
-    const c = e.target.dataset && e.target.dataset.c;
-    if (!c) return;
-    input.value = c;
-    const patch = { [k]: c };
-    if (k === 'color' && selected && selected.getAttr('st').fillType === 'none') patch.fillType = 'color';
-    setStyle(patch);
-  });
-});
-
 $('textInput').addEventListener('input', () => {
   if (!isText()) return;
   selected.setAttr('textValue', $('textInput').value);
@@ -530,6 +518,131 @@ function fillTextPanel() {
   });
   $$('[data-toggle]', tc).forEach(b => b.classList.toggle('on', !!st[b.dataset.toggle]));
   syncPanelFlags();
+  syncSwatchButtons();
+}
+
+// ---------- Цвета: строки быстрых цветов, избранное, палитра ----------
+const FAV_KEY = 'studio.favColors';
+let favColors = (() => { try { return JSON.parse(localStorage.getItem(FAV_KEY)) || []; } catch (_) { return []; } })();
+const saveFav = () => { try { localStorage.setItem(FAV_KEY, JSON.stringify(favColors)); } catch (_) {} };
+function hslHex(h, s, l) {
+  s /= 100; l /= 100;
+  const k = n => (n + h / 30) % 12, a = s * Math.min(l, 1 - l);
+  const f = n => Math.round(255 * (l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)))));
+  return '#' + [f(0), f(8), f(4)].map(v => v.toString(16).padStart(2, '0')).join('');
+}
+const PALETTE = (() => {
+  const out = ['#ffffff', '#e5e5ea', '#c7c7cc', '#8e8e93', '#636366', '#3a3a3c', '#1c1c1e', '#000000', '#f5e6d3', '#e3cbb0', '#c49a6c', '#7a5230'];
+  const hues = [0, 18, 32, 46, 58, 95, 145, 175, 198, 220, 262, 305];
+  [[95, 88], [90, 75], [85, 62], [78, 50], [72, 38], [65, 26]].forEach(([s, l]) => hues.forEach(h => out.push(hslHex(h, s, l))));
+  return out;
+})();
+const normHex = c => {
+  c = String(c || '').trim().toLowerCase();
+  if (!c.startsWith('#')) c = '#' + c;
+  if (/^#[0-9a-f]{3}$/.test(c)) c = '#' + c.slice(1).split('').map(x => x + x).join('');
+  return /^#[0-9a-f]{6}$/.test(c) ? c : null;
+};
+function currentColor(k) {
+  if (k === 'bg') return bg.fill();
+  return isText() ? selected.getAttr('st')[k] : DEFAULT_STYLE[k];
+}
+function applyColor(k, c) {
+  if (k === 'bg') { bg.fill(c); $('bgColor').value = c; refreshPlates(); layer.batchDraw(); }
+  else {
+    const patch = { [k]: c };
+    if (k === 'color' && isText() && selected.getAttr('st').fillType === 'none') patch.fillType = 'color';
+    if ((k === 'shadowColor') && isText() && !(selected.getAttr('st').shadow > 0 || selected.getAttr('st').shadowDist > 0)) Object.assign(patch, { shadow: 24, shadowDist: 6 });
+    setStyle(patch);
+    if (isText()) fillTextPanel();
+  }
+  syncSwatchButtons();
+}
+function renderSwatchRows() {
+  $$('[data-swatch]').forEach(row => {
+    const k = row.dataset.swatch;
+    $$('button', row).forEach(b => b.remove());
+    const lbl = row.querySelector('.lbl');
+    const list = (favColors.length ? favColors : SWATCHES).slice(0, 8);
+    list.forEach(c => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.style.background = c; b.dataset.c = c;
+      row.appendChild(b);
+    });
+    const p = document.createElement('button');
+    p.type = 'button'; p.className = 'palBtn';
+    p.innerHTML = '<i></i>Ещё';
+    p.addEventListener('click', () => openColorSheet(k));
+    row.appendChild(p);
+    if (lbl) row.prepend(lbl);
+  });
+  syncSwatchButtons();
+}
+function syncSwatchButtons() {
+  $$('[data-swatch]').forEach(row => {
+    const i = row.querySelector('.palBtn i');
+    if (i) i.style.background = currentColor(row.dataset.swatch) || '#fff';
+  });
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-swatch] button[data-c]');
+  if (b) applyColor(b.closest('[data-swatch]').dataset.swatch, b.dataset.c);
+});
+
+let csKey = null, picking = null;
+function openColorSheet(k) {
+  csKey = k;
+  renderColorSheet();
+  $('colorSheet').hidden = false;
+}
+function renderColorSheet() {
+  const cur = (currentColor(csKey) || '#ffffff').toLowerCase();
+  $('csPreview').style.background = cur;
+  if (document.activeElement !== $('csHex')) $('csHex').value = cur.toUpperCase();
+  $('csNative').value = normHex(cur) || '#ffffff';
+  const mk = (c, box, withX) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.style.background = c;
+    if (c.toLowerCase() === cur) b.classList.add('sel');
+    b.addEventListener('click', () => { applyColor(csKey, c); renderColorSheet(); });
+    if (withX) {
+      const x = document.createElement('span'); x.className = 'x'; x.textContent = '✕';
+      x.addEventListener('click', ev => { ev.stopPropagation(); favColors = favColors.filter(f => f !== c); saveFav(); renderSwatchRows(); renderColorSheet(); });
+      b.appendChild(x);
+    }
+    box.appendChild(b);
+  };
+  $('csFav').innerHTML = ''; favColors.forEach(c => mk(c, $('csFav'), true));
+  $('csGrid').innerHTML = ''; PALETTE.forEach(c => mk(c, $('csGrid')));
+  $('csAddFav').disabled = favColors.includes(cur);
+  $('csAddFav').textContent = favColors.includes(cur) ? '♥ Этот цвет уже в избранном' : '♥ Добавить текущий цвет в избранное';
+}
+$('csHex').addEventListener('input', () => { const c = normHex($('csHex').value); if (c) { applyColor(csKey, c); renderColorSheet(); } });
+$('csNative').addEventListener('input', () => { applyColor(csKey, $('csNative').value); renderColorSheet(); });
+$('csAddFav').addEventListener('click', () => {
+  const c = (currentColor(csKey) || '').toLowerCase();
+  if (!normHex(c) || favColors.includes(c)) return;
+  favColors.unshift(c); favColors = favColors.slice(0, 24); saveFav();
+  renderSwatchRows(); renderColorSheet();
+});
+$('csDone').addEventListener('click', () => { $('colorSheet').hidden = true; });
+$('csPick').addEventListener('click', () => {
+  picking = csKey;
+  $('colorSheet').hidden = true;
+  toast('Нажмите на слайд в нужном месте — цвет возьмётся оттуда');
+});
+let toastT = 0;
+function toast(msg, ms = 2600) {
+  const t = $('toast'); t.textContent = msg; t.hidden = false;
+  clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true; }, ms);
+}
+function pickColorAt(pos) {
+  const trv = tr.visible(); tr.visible(false); layer.draw();
+  const canvas = layer.getCanvas();
+  const pr = canvas.getPixelRatio();
+  const d = canvas.getContext()._context.getImageData(Math.round(pos.x * pr), Math.round(pos.y * pr), 1, 1).data;
+  tr.visible(trv); layer.draw();
+  return '#' + [d[0], d[1], d[2]].map(v => v.toString(16).padStart(2, '0')).join('');
 }
 
 // ---------- Шрифты ----------
@@ -674,57 +787,316 @@ $('savePresetBtn').addEventListener('click', () => {
   renderPresets();
 });
 
+// ---------- Слайды (карусель) ----------
+let slides = [null], cur = 0, numbering = false, counter = null;
+
+function photoSnapshot() {
+  if (!photo) return null;
+  return { src: srcFull, small: srcSmall, blurred: blurredFull,
+    attrs: { x: photo.x(), y: photo.y(), scaleX: photo.scaleX(), scaleY: photo.scaleY(), rotation: photo.rotation() } };
+}
+function snapshot() {
+  return {
+    bgColor: bg.fill(), blur: state.blur, dark: state.dark, darkMode: state.darkMode,
+    photo: photoSnapshot(),
+    texts: layer.find('.textItem').map(g => ({
+      st: clone(g.getAttr('st')), text: g.getAttr('textValue'), boxW: g.getAttr('boxW'),
+      x: g.x(), y: g.y(), scale: g.scaleX(), rotation: g.rotation(),
+    })),
+    thumb: slideThumb(),
+  };
+}
+function clearStage() {
+  select(null);
+  layer.find('.textItem').forEach(t => t.destroy());
+  if (photo) { photo.destroy(); photo = null; }
+  srcFull = srcSmall = blurredFull = null;
+}
+function restore(s, index) {
+  s = s || { bgColor: bg.fill() };
+  clearStage();
+  bg.fill(s.bgColor || '#1c1c1e');
+  state.blur = s.blur || 0; state.dark = s.dark || 0; state.darkMode = s.darkMode || 'all';
+  if (s.photo) {
+    srcFull = s.photo.src; srcSmall = s.photo.small; blurredFull = s.photo.blurred || null;
+    photo = new Konva.Image({ draggable: true, name: 'photo', image: blurredFull || srcFull,
+      width: srcFull.width, height: srcFull.height, offsetX: srcFull.width / 2, offsetY: srcFull.height / 2 });
+    photo.setAttrs(s.photo.attrs);
+    layer.add(photo); photo.zIndex(1);
+    if (state.blur > 0 && !blurredFull) applyBlur(false);
+  }
+  (s.texts || []).forEach(t => {
+    const g = createTextItem(t.st, t.text, { x: t.x, y: t.y });
+    g.setAttr('boxW', t.boxW);
+    g.scale({ x: t.scale, y: t.scale }); g.rotation(t.rotation);
+    renderItem(g);
+  });
+  updateOverlay();
+  updateCounter(index == null ? cur : index);
+  syncPhotoControls();
+}
+function syncPhotoControls() {
+  $('blurRange').value = $('blurOut').textContent = state.blur;
+  $('darkRange').value = $('darkOut').textContent = state.dark;
+  setSeg($('darkMode'), state.darkMode);
+  syncSwatchButtons();
+}
+function updateCounter(index) {
+  if (counter) { counter.destroy(); counter = null; }
+  if (numbering && slides.length > 1) {
+    counter = new Konva.Text({ name: 'counter', listening: false, text: `${index + 1}/${slides.length}`,
+      x: fmt.w - 64 - 160, y: 52, width: 160, align: 'right', fontSize: 34, fontStyle: 'bold',
+      fontFamily: SYSTEM_FONTS[0].css, fill: '#ffffff', opacity: 0.9,
+      shadowColor: '#000', shadowBlur: 10, shadowOpacity: 0.5 });
+    layer.add(counter);
+  }
+  tr.moveToTop();
+  layer.batchDraw();
+}
+function renderSlideCanvas(pixelRatio) {
+  const trv = tr.visible(); tr.visible(false);
+  const keep = { w: stage.width(), h: stage.height(), s: stage.scaleX() };
+  stage.size({ width: fmt.w, height: fmt.h }); stage.scale({ x: 1, y: 1 });
+  const c = stage.toCanvas({ pixelRatio });
+  stage.size({ width: keep.w, height: keep.h }); stage.scale({ x: keep.s, y: keep.s });
+  tr.visible(trv); layer.batchDraw();
+  return c;
+}
+function slideThumb() { return renderSlideCanvas(112 / fmt.h).toDataURL('image/jpeg', 0.7); }
+
+function renderBar() {
+  const bar = $('slidesBar');
+  bar.innerHTML = '';
+  slides.forEach((s, i) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    if (i === cur) b.classList.add('on');
+    const img = document.createElement('img');
+    img.src = i === cur ? slideThumb() : (s && s.thumb) || slideThumbEmpty();
+    b.appendChild(img);
+    const n = document.createElement('b'); n.textContent = i + 1; b.appendChild(n);
+    b.addEventListener('click', () => { if (i === cur) openPanel('slides'); else switchTo(i); });
+    bar.appendChild(b);
+  });
+  const add = document.createElement('button');
+  add.type = 'button'; add.className = 'add'; add.textContent = '+';
+  add.addEventListener('click', addSlide);
+  bar.appendChild(add);
+  bar.hidden = false;
+  const on = bar.querySelector('.on'); if (on) on.scrollIntoView({ inline: 'nearest', block: 'nearest' });
+  requestAnimationFrame(fit);
+}
+function slideThumbEmpty() {
+  const c = document.createElement('canvas'); c.width = 90; c.height = Math.round(90 * fmt.h / fmt.w);
+  const g = c.getContext('2d'); g.fillStyle = '#1c1c1e'; g.fillRect(0, 0, c.width, c.height);
+  return c.toDataURL();
+}
+function saveCurrent() { slides[cur] = snapshot(); }
+function switchTo(i) {
+  if (i === cur || i < 0 || i >= slides.length) return;
+  saveCurrent();
+  cur = i;
+  restore(slides[cur]);
+  renderBar();
+}
+function addSlide() {
+  saveCurrent();
+  slides.splice(cur + 1, 0, { bgColor: bg.fill() });
+  cur++;
+  restore(slides[cur]);
+  renderBar();
+  toast(`Слайд ${cur + 1} из ${slides.length}`);
+}
+$('slideAdd').addEventListener('click', addSlide);
+$('slideDup').addEventListener('click', () => {
+  saveCurrent();
+  slides.splice(cur + 1, 0, clone2(slides[cur]));
+  cur++;
+  restore(slides[cur]);
+  renderBar();
+  toast('Слайд скопирован');
+});
+function clone2(s) { return Object.assign({}, s, { texts: clone(s.texts || []), photo: s.photo ? Object.assign({}, s.photo, { attrs: clone(s.photo.attrs) }) : null }); }
+$('slideDel').addEventListener('click', () => {
+  if (slides.length === 1) {
+    if (!confirm('Очистить этот слайд?')) return;
+    restore({ bgColor: bg.fill() }); renderBar(); return;
+  }
+  if (!confirm(`Удалить слайд ${cur + 1}?`)) return;
+  slides.splice(cur, 1);
+  cur = Math.min(cur, slides.length - 1);
+  restore(slides[cur]);
+  renderBar();
+});
+function moveSlide(d) {
+  const j = cur + d;
+  if (j < 0 || j >= slides.length) return;
+  saveCurrent();
+  [slides[cur], slides[j]] = [slides[j], slides[cur]];
+  cur = j;
+  updateCounter(cur);
+  renderBar();
+}
+$('slideLeft').addEventListener('click', () => moveSlide(-1));
+$('slideRight').addEventListener('click', () => moveSlide(1));
+
+segment($('numberingSeg'), v => { numbering = v === 'on'; updateCounter(cur); renderBar(); });
+
+// Шаблоны
+const TEMPLATES = {
+  cover: { label: 'Обложка', dark: 70, darkMode: 'bottom', texts: [
+    { text: 'Заголовок\nкарусели', y: 0.70, st: { size: 124, bold: true, align: 'left', lineHeight: 1.05 } },
+    { text: 'листай →', y: 0.88, st: { size: 44, bold: false, align: 'left', opacity: 0.85 } } ] },
+  list: { label: 'Список', dark: 55, darkMode: 'all', texts: [
+    { text: 'Заголовок слайда', y: 0.17, st: { size: 80, bold: true, align: 'left' } },
+    { text: '1. Первый пункт\n2. Второй пункт\n3. Третий пункт', y: 0.50, st: { size: 54, bold: false, align: 'left', lineHeight: 1.5 } } ] },
+  plate: { label: 'На плашке', dark: 0, darkMode: 'all', texts: [
+    { text: 'Главная мысль\nэтого слайда', y: 0.5, st: { size: 70, bold: true, plate: true, plateColor: '#000000', plateOpacity: 0.55 } } ] },
+  quote: { label: 'Цитата', dark: 60, darkMode: 'all', texts: [
+    { text: '«Короткая цитата или яркая мысль»', y: 0.45, st: { size: 80, bold: false, italic: true } },
+    { text: '— Имя Автора', y: 0.66, st: { size: 42, bold: true, opacity: 0.85 } } ] },
+  fact: { label: 'Цифра', dark: 60, darkMode: 'all', texts: [
+    { text: '87%', y: 0.40, st: { size: 260, bold: true } },
+    { text: 'пояснение к цифре\nв одну-две строки', y: 0.62, st: { size: 52, bold: false } } ] },
+  final: { label: 'Финал', dark: 65, darkMode: 'all', texts: [
+    { text: 'Сохрани,\nчтобы не потерять', y: 0.42, st: { size: 96, bold: true } },
+    { text: 'Подписывайся →', y: 0.64, st: { size: 48, bold: true, color: '#111111', plate: true, plateColor: '#ffffff', plateOpacity: 0.95, plateRadius: 60 } } ] },
+};
+function baseFont() {
+  if (isText()) return selected.getAttr('st').fontFamily;
+  const t = layer.findOne('.textItem');
+  return t ? t.getAttr('st').fontFamily : null;
+}
+function templateSlide(name, font, prev) {
+  const t = TEMPLATES[name];
+  return {
+    bgColor: prev ? prev.bgColor : bg.fill(), blur: prev ? prev.blur : 0, photo: prev ? prev.photo : null,
+    dark: t.dark, darkMode: t.darkMode,
+    texts: t.texts.map(x => ({ st: Object.assign(clone(DEFAULT_STYLE), font ? { fontFamily: font } : {}, x.st),
+      text: x.text, boxW: fmt.w * 0.84, x: fmt.w / 2, y: fmt.h * x.y, scale: 1, rotation: 0 })),
+  };
+}
+Object.entries(TEMPLATES).forEach(([k, t]) => {
+  const b = document.createElement('button'); b.type = 'button'; b.textContent = t.label;
+  b.addEventListener('click', () => {
+    if (layer.findOne('.textItem') && !confirm('Заменить текст на этом слайде шаблоном? Фото останется.')) return;
+    const font = baseFont();
+    saveCurrent();
+    slides[cur] = templateSlide(k, font, slides[cur]);
+    restore(slides[cur]);
+    renderBar();
+  });
+  $('tplList').appendChild(b);
+});
+$('newCarousel').addEventListener('click', () => {
+  if (!confirm('Создать новую карусель из 5 слайдов? Текущие слайды будут заменены.')) return;
+  const font = baseFont();
+  const color = bg.fill();
+  slides = ['cover', 'list', 'plate', 'fact', 'final'].map(n => templateSlide(n, font, { bgColor: color, blur: 0, photo: null }));
+  cur = 0;
+  restore(slides[0]);
+  renderBar();
+  openPanel('slides');
+  toast('Готово: 5 слайдов. Замените тексты и добавьте фото');
+});
+$('stretchPhoto').addEventListener('click', () => {
+  if (!photo) { toast('Сначала добавьте фото на этот слайд'); return; }
+  if (slides.length < 2) { toast('Сначала добавьте слайды — фото растянется на все'); return; }
+  if (!confirm(`Растянуть это фото на все ${slides.length} слайда(ов)? Фото на других слайдах будут заменены.`)) return;
+  saveCurrent();
+  const N = slides.length, w = srcFull.width, h = srcFull.height;
+  const s = Math.max(N * fmt.w / w, fmt.h / h);
+  slides = slides.map((sl, i) => Object.assign({}, sl || {}, {
+    blur: state.blur,
+    photo: { src: srcFull, small: srcSmall, blurred: blurredFull,
+      attrs: { x: N * fmt.w / 2 - i * fmt.w, y: fmt.h / 2, scaleX: s, scaleY: s, rotation: 0 } },
+  }));
+  restore(slides[cur]);
+  slides.forEach((sl, i) => { if (i !== cur) { restore(sl, i); sl.thumb = slideThumb(); } });
+  restore(slides[cur]);
+  renderBar();
+  toast('Фото растянуто на всю карусель');
+});
+$('fontAll').addEventListener('click', () => {
+  if (!isText()) { toast('Сначала выберите текст с нужным шрифтом'); return; }
+  const f = selected.getAttr('st').fontFamily;
+  saveCurrent();
+  slides.forEach(sl => (sl && sl.texts || []).forEach(t => { t.st.fontFamily = f; }));
+  layer.find('.textItem').forEach(g => { g.getAttr('st').fontFamily = f; renderItem(g); });
+  slides.forEach((sl, i) => { if (i !== cur && sl) { restore(sl, i); sl.thumb = slideThumb(); } });
+  restore(slides[cur]);
+  renderBar();
+  toast('Шрифт применён ко всем слайдам');
+});
+
 // ---------- Формат ----------
 segment($('formatSeg'), v => {
   const old = fmt;
+  saveCurrent();
   fmt = FORMATS[v];
   bg.size({ width: fmt.w, height: fmt.h });
-  layer.find('.textItem').forEach(t => t.y(t.y() * fmt.h / old.h));
-  coverFit();
-  updateOverlay();
+  slides.forEach(sl => {
+    if (!sl) return;
+    (sl.texts || []).forEach(t => { t.y = t.y * fmt.h / old.h; });
+    if (sl.photo) {
+      const s2 = Math.max(fmt.w / sl.photo.src.width, fmt.h / sl.photo.src.height);
+      sl.photo.attrs = { x: fmt.w / 2, y: fmt.h / 2, scaleX: s2, scaleY: s2, rotation: 0 };
+    }
+  });
+  restore(slides[cur]);
   fit();
+  slides.forEach((sl, i) => { if (i !== cur && sl) { restore(sl, i); sl.thumb = slideThumb(); } });
+  restore(slides[cur]);
+  renderBar();
 });
-$('bgColor').addEventListener('input', () => { bg.fill($('bgColor').value); refreshPlates(); layer.batchDraw(); });
 $('clearBtn').addEventListener('click', () => {
-  if (!confirm('Очистить слайд? Фото и текст будут удалены.')) return;
-  select(null);
-  layer.find('.textItem').forEach(t => t.destroy());
-  if (photo) { photo.destroy(); photo = null; srcFull = srcSmall = blurredFull = null; }
-  state.blur = state.dark = 0;
-  $('blurRange').value = $('darkRange').value = 0;
-  $('blurOut').textContent = $('darkOut').textContent = '0';
-  updateOverlay();
+  if (!confirm('Очистить этот слайд? Фото и текст будут удалены.')) return;
+  restore({ bgColor: bg.fill() });
+  renderBar();
 });
 $('version').textContent = 'Версия ' + VERSION;
 
 // ---------- Экспорт ----------
-let exportFile = null;
-$('exportBtn').addEventListener('click', () => {
+let exportFiles = [];
+const toBlob = c => new Promise(r => c.toBlob(r, 'image/jpeg', 0.95));
+$('exportBtn').addEventListener('click', async () => {
   select(null);
-  const keep = { w: stage.width(), h: stage.height(), s: stage.scaleX() };
-  stage.size({ width: fmt.w, height: fmt.h });
-  stage.scale({ x: 1, y: 1 });
-  const canvas = stage.toCanvas({ pixelRatio: 1 });
-  stage.size({ width: keep.w, height: keep.h });
-  stage.scale({ x: keep.s, y: keep.s });
-  layer.batchDraw();
-  canvas.toBlob(blob => {
-    exportFile = new File([blob], `slide-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.jpg`, { type: 'image/jpeg' });
-    const img = $('preview');
-    if (img.src) URL.revokeObjectURL(img.src);
-    img.src = URL.createObjectURL(blob);
-    $('modal').hidden = false;
-  }, 'image/jpeg', 0.95);
+  saveCurrent();
+  const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
+  const urls = [];
+  exportFiles = [];
+  for (let i = 0; i < slides.length; i++) {
+    if (slides.length > 1) { restore(slides[i], i); refreshPlates(); }
+    const blob = await toBlob(renderSlideCanvas(1));
+    const name = slides.length > 1 ? `carousel-${stamp}-${String(i + 1).padStart(2, '0')}.jpg` : `slide-${stamp}.jpg`;
+    exportFiles.push(new File([blob], name, { type: 'image/jpeg' }));
+    urls.push(URL.createObjectURL(blob));
+  }
+  if (slides.length > 1) restore(slides[cur]);
+  $$('#previewGrid img, #preview').forEach(img => { if (img.src && img.src.startsWith('blob:')) URL.revokeObjectURL(img.src); });
+  const grid = $('previewGrid'); grid.innerHTML = '';
+  const single = urls.length === 1;
+  $('preview').hidden = !single;
+  if (single) $('preview').src = urls[0];
+  else urls.forEach(u => { const im = document.createElement('img'); im.src = u; grid.appendChild(im); });
+  $('shareBtn').textContent = single ? 'Поделиться / сохранить' : `Сохранить все (${urls.length})`;
+  $('modal').querySelector('.hint').innerHTML = single
+    ? 'Способ 1: зажмите картинку пальцем → «Сохранить в Фото»<br>Способ 2: кнопка ниже → «Сохранить изображение»'
+    : 'Кнопка ниже → «Сохранить изображения» — все слайды попадут в Фото по порядку.<br>Одну картинку можно сохранить, зажав её пальцем';
+  $('modal').hidden = false;
 });
 $('shareBtn').addEventListener('click', async () => {
-  if (!exportFile) return;
-  if (navigator.canShare && navigator.canShare({ files: [exportFile] })) {
-    try { await navigator.share({ files: [exportFile] }); return; }
+  if (!exportFiles.length) return;
+  if (navigator.canShare && navigator.canShare({ files: exportFiles })) {
+    try { await navigator.share({ files: exportFiles }); return; }
     catch (e) { if (e.name === 'AbortError') return; }
   }
-  const a = document.createElement('a');
-  a.href = $('preview').src; a.download = exportFile.name;
-  document.body.appendChild(a); a.click(); a.remove();
+  for (const f of exportFiles) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(f); a.download = f.name;
+    document.body.appendChild(a); a.click(); a.remove();
+    await new Promise(r => setTimeout(r, 300));
+  }
 });
 $('closeModal').addEventListener('click', () => { $('modal').hidden = true; });
 
@@ -733,9 +1105,11 @@ openPanel('photo');
 updateOverlay();
 rebuildFontSelect();
 renderPresets();
+renderSwatchRows();
 fit();
+renderBar();
 loadSavedFonts();
-window.__studio = { stage, layer, addText, select, get selected() { return selected; } };
+window.__studio = { stage, layer, addText, select, get selected() { return selected; }, get slides() { return slides; }, get cur() { return cur; } };
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
   navigator.serviceWorker.register('sw.js').catch(() => {});
