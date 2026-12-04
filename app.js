@@ -1,6 +1,6 @@
 (() => {
 'use strict';
-const VERSION = '0.1';
+const VERSION = '0.2';
 
 Konva.hitOnDragEnabled = true;
 Konva.captureTouchEventsEnabled = true;
