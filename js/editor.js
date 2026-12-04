@@ -66,7 +66,7 @@ const BUILTIN_PRESETS = [
   { name: 'Заголовок', st: { size: 112, bold: true, shadow: 24, shadowDist: 6, shadowOpacity: 0.6 } },
   { name: 'На плашке', st: { size: 64, bold: true, plate: true, plateColor: '#000000', plateOpacity: 0.55 } },
   { name: 'Светлая плашка', st: { size: 64, bold: true, color: '#111111', plate: true, plateColor: '#ffffff', plateOpacity: 0.9, plateRadius: 60 } },
-  { name: 'Этикетка', st: { size: 72, bold: true, color: '#ffffff', tcase: 'upper', plate: true, plateColor: '#f2a7c6', plateOpacity: 1, plateRadius: 0, platePad: 24, dots: true } },
+  { name: 'Этикетка', st: { size: 72, bold: true, color: '#ffffff', plate: true, plateColor: '#f2a7c6', plateOpacity: 1, plateRadius: 0, platePad: 24, dots: true } },
   { name: 'Неон', st: { size: 104, bold: true, color: '#ffffff', shadow: 40, shadowDist: 0, shadowOpacity: 1, shadowColor: '#ff3bd4' } },
   { name: 'Контур', st: { size: 120, bold: true, fillType: 'none', strokeW: 4, strokeColor: '#ffffff' } },
   { name: 'Градиент', st: { size: 120, bold: true, fillType: 'gradient', color: '#ffd60a', color2: '#ff3b8d' } },
@@ -1080,6 +1080,7 @@ function presetChip(p, onDelete) {
       const keep = selected.getAttr('st');
       selected.setAttr('st', Object.assign(clone(DEFAULT_STYLE), clone(p.st)));
       if (!p.st.fontFamily) selected.getAttr('st').fontFamily = keep.fontFamily;
+      if (p.st.tcase == null) selected.getAttr('st').tcase = keep.tcase;  // регистр не трогаем
       renderItem(selected); syncTextControls();
     } else addText(clone(p.st));
   });
