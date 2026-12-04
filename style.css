@@ -345,3 +345,10 @@ html,body{background:#ececf0}
 .s-ring{border:2px solid #c8242b;border-radius:50%}
 .s-line{height:3px!important;background:#111;margin:13px 0}
 .layerRow.locked span{color:#888}
+
+/* форматы */
+.fmtGrid{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-bottom:8px}
+.fmtGrid button{border:0;background:var(--card);border-radius:12px;padding:8px 2px 6px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:5px;min-height:62px;color:var(--text);font-size:13px}
+.fmtGrid button i{display:block;border:2px solid currentColor;border-radius:3px}
+.fmtGrid button.on{background:#111;color:#fff}
+.fmtGrid .fmtCustom{justify-content:center;font-weight:600}

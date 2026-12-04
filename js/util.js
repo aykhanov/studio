@@ -3,7 +3,7 @@
 window.S = window.S || {};
 (() => {
 const S = window.S;
-S.VERSION = '1.3';
+S.VERSION = '1.4';
 S.$ = id => document.getElementById(id);
 S.$$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
 S.clone = o => JSON.parse(JSON.stringify(o));

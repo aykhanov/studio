@@ -9,10 +9,27 @@ Konva.captureTouchEventsEnabled = true;
 
 // ---------- Форматы, шрифты, стили ----------
 const FORMATS = {
+  reel: { w: 1080, h: 1920, label: '9×16', name: 'Reels / Stories 9:16' },
+  r23: { w: 1080, h: 1620, label: '2×3', name: '2:3' },
+  r34: { w: 1080, h: 1440, label: '3×4', name: '3:4' },
   post: { w: 1080, h: 1350, label: '4×5', name: 'Пост 4:5' },
   sq: { w: 1080, h: 1080, label: '1×1', name: 'Квадрат 1:1' },
-  reel: { w: 1080, h: 1920, label: '9×16', name: 'Reels / Stories 9:16' },
+  r54: { w: 1080, h: 864, label: '5×4', name: '5:4' },
+  r43: { w: 1080, h: 810, label: '4×3', name: '4:3' },
+  r32: { w: 1080, h: 720, label: '3×2', name: '3:2' },
+  r169: { w: 1080, h: 608, label: '16×9', name: '16:9' },
 };
+// свой формат: ключ вида c1200x628 — пропорции сохраняются, ширина холста 1080
+function getFmt(key) {
+  if (FORMATS[key]) return FORMATS[key];
+  const m = /^c(\d+)x(\d+)$/.exec(key || '');
+  if (m) {
+    const a = +m[1], b = +m[2];
+    return (FORMATS[key] = { w: 1080, h: Math.max(200, Math.min(4000, Math.round(1080 * b / a))), label: a + '×' + b, name: 'Свой ' + a + '×' + b });
+  }
+  return FORMATS.post;
+}
+S.getFmt = getFmt;
 let fmtKey = 'post', fmt = FORMATS.post;
 
 const SYSTEM_FONTS = [
@@ -404,7 +421,7 @@ function checkpoint() {
 }
 function checkpointSoon() { if (Date.now() - lastCp > 700) checkpoint(); else lastCp = Date.now(); }
 function applyDeck(d) {
-  if (d.fmtKey !== fmtKey) { fmtKey = d.fmtKey; fmt = FORMATS[fmtKey]; bg.size({ width: fmt.w, height: fmt.h }); $('edFormat').textContent = fmt.label; drawGrid(); }
+  if (d.fmtKey !== fmtKey) { fmtKey = d.fmtKey; fmt = getFmt(fmtKey); bg.size({ width: fmt.w, height: fmt.h }); $('edFormat').textContent = fmt.label; drawGrid(); }
   slides = d.slides; cur = d.cur; numbering = d.numbering;
   restore(slides[cur]); fit(); renderBar(); syncUndo();
 }
@@ -1206,13 +1223,34 @@ function textFromDef(x, font, f = fmt) {
 
 // ---------- Формат ----------
 $('edFormat').addEventListener('click', () => openSheet('format'));
-S.segment($('formatSeg'), v => setFormat(v, true));
+(() => {
+  const box = $('formatSeg');
+  box.innerHTML = '';
+  Object.entries(FORMATS).filter(([k]) => !k.startsWith('c')).forEach(([k, f]) => {
+    const b = document.createElement('button'); b.dataset.v = k;
+    const r = f.w / f.h, iw = r >= 1 ? 26 : Math.round(26 * r), ih = r >= 1 ? Math.round(26 / r) : 26;
+    b.innerHTML = `<i style="width:${iw}px;height:${ih}px"></i><span>${f.label}</span>`;
+    box.appendChild(b);
+  });
+  const c = document.createElement('button'); c.className = 'fmtCustom'; c.innerHTML = '<span>Особый +</span>';
+  box.appendChild(c);
+  c.addEventListener('click', () => {
+    const v = (prompt('Свой размер: ширина × высота (например 1200×628)', '1200×628') || '').trim();
+    const m = /(\d+)\s*[×x*хХ\s]\s*(\d+)/.exec(v);
+    if (!m) { if (v) S.toast('Введите размер, например 1200×628'); return; }
+    const a = +m[1], b = +m[2];
+    if (a < 50 || b < 50 || a / b > 5 || b / a > 5) { S.toast('Слишком необычные пропорции'); return; }
+    setFormat('c' + a + 'x' + b, true);
+    S.setSeg(box, '');
+  });
+  S.segment(box, v => setFormat(v, true));
+})();
 function setFormat(key, withHistory) {
   if (key === fmtKey) return;
   if (withHistory) checkpoint();
   const old = fmt;
   saveCurrent();
-  fmtKey = key; fmt = FORMATS[key];
+  fmtKey = key; fmt = getFmt(key);
   bg.size({ width: fmt.w, height: fmt.h });
   $('edFormat').textContent = fmt.label;
   slides.forEach(sl => {
@@ -1331,7 +1369,7 @@ async function openProject(id) {
   if (!full || !meta) { S.toast('Проект не найден'); return false; }
   loading = true;
   try {
-    const f = FORMATS[full.format] || FORMATS.post;
+    const f = getFmt(full.format);
     const imgs = {};
     for (const [k, buf] of Object.entries(full.images || {})) imgs[k] = await bufToCanvas(buf, full.v === 2 ? 'image/png' : 'image/jpeg');
     const ref = r => r === 'ph' ? S.photoPlaceholder(f.w, f.h) : (r && imgs[r]) || null;
@@ -1349,7 +1387,7 @@ async function openProject(id) {
 }
 function loadDeck(deck, meta) {
   project = meta || newMeta();
-  fmtKey = deck.fmtKey; fmt = FORMATS[fmtKey];
+  fmtKey = deck.fmtKey; fmt = getFmt(fmtKey);
   bg.size({ width: fmt.w, height: fmt.h });
   $('edFormat').textContent = fmt.label;
   numbering = !!deck.numbering;
@@ -1368,7 +1406,7 @@ function loadDeck(deck, meta) {
 // новые проекты
 S.ed = {
   newProject(key = 'post', photoCanvas) {
-    const f = FORMATS[key];
+    const f = getFmt(key);
     const s = { bgColor: '#ffffff', texts: [] };
     if (photoCanvas) { const sc = Math.max(f.w / photoCanvas.width, f.h / photoCanvas.height); s.photo = { src: photoCanvas, orig: photoCanvas, attrs: { x: f.w / 2, y: f.h / 2, scaleX: sc, scaleY: sc, rotation: 0 } }; }
     loadDeck({ fmtKey: key, numbering: false, slides: [s] });
@@ -1376,7 +1414,7 @@ S.ed = {
   },
   async newFromTemplate(tpl) {
     await S.fontsReady;
-    const f = FORMATS[tpl.fmt];
+    const f = getFmt(tpl.fmt);
     const list = tpl.slides.map(d => slideFromDef(d, f));
     const meta = newMeta(); meta.name = tpl.name;
     loadDeck({ fmtKey: tpl.fmt, numbering: false, slides: list, rethumb: true }, meta);
@@ -1391,7 +1429,7 @@ S.ed = {
 };
 // миниатюра слайда шаблона (без основного холста)
 S.renderTemplateThumb = (tpl, width = 260) => {
-  const f = FORMATS[tpl.fmt], d = tpl.slides[0];
+  const f = getFmt(tpl.fmt), d = tpl.slides[0];
   const div = document.createElement('div');
   div.style.cssText = 'position:absolute;left:-9999px;top:0';
   document.body.appendChild(div);

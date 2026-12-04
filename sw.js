@@ -1,8 +1,8 @@
 // Офлайн-режим. Основные файлы — свежие при наличии сети; большие файлы модели — из памяти.
-const CACHE = 'studio-v13';
+const CACHE = 'studio-v14';
 const ASSETS = [
   './', './index.html', './style.css', './fonts.css', './manifest.webmanifest',
-  './js/util.js', './js/fx.js', './js/seg.js', './js/templates.js', './js/templates2.js', './js/phototool.js', './js/editor.js', './js/main.js',
+  './js/util.js', './js/fx.js', './js/seg.js', './js/templates.js', './js/templates2.js', './js/templates3.js', './js/phototool.js', './js/editor.js', './js/main.js',
   './vendor/konva.min.js', './vendor/stackblur.min.js',
   './icons/icon-180.png', './icons/icon-192.png', './icons/icon-512.png'
 ];
