@@ -22,6 +22,12 @@ const SYSTEM_FONTS = [
   { name: 'Georgia', css: 'Georgia, "Times New Roman", serif' },
   { name: 'Times New Roman', css: '"Times New Roman", Times, serif' },
   { name: 'Courier New', css: '"Courier New", Courier, monospace' },
+  { name: 'Montserrat', css: '"Montserrat", -apple-system, sans-serif' },
+  { name: 'Unbounded', css: '"Unbounded", -apple-system, sans-serif' },
+  { name: 'Comfortaa', css: '"Comfortaa", -apple-system, sans-serif' },
+  { name: 'Playfair Display', css: '"Playfair Display", Georgia, serif' },
+  { name: 'Marck Script', css: '"Marck Script", cursive' },
+  { name: 'Caveat', css: '"Caveat", cursive' },
 ];
 let customFonts = [];
 const fontCss = name => `"${name}", -apple-system, sans-serif`;
@@ -1189,13 +1195,13 @@ function slideFromDef(d, f) {
   return {
     bgColor: d.bg || '#ffffff', dark: d.dark || 0, darkMode: d.darkMode || 'all',
     photo: d.photo ? { src: ph, orig: ph, attrs: { x: f.w / 2, y: f.h / 2, scaleX: 1, scaleY: 1, rotation: 0 } } : null,
-    shapes: (d.shapes || []).map(x => shapeFromDef(x, f)),
-    images: (d.images || []).map(x => imageFromDef(x, f)),
-    texts: (d.texts || []).map(x => textFromDef(x, null, f)),
+    shapes: (d.shapes || []).map((x, i) => Object.assign(shapeFromDef(x, f), { z: x.under ? i : 200 + i })),
+    images: (d.images || []).map((x, i) => Object.assign(imageFromDef(x, f), { z: 100 + i })),
+    texts: (d.texts || []).map((x, i) => Object.assign(textFromDef(x, null, f), { z: 300 + i })),
   };
 }
 function textFromDef(x, font, f = fmt) {
-  return { st: Object.assign(clone(DEFAULT_STYLE), font ? { fontFamily: font } : {}, x.st), text: x.text, boxW: f.w * (x.w || 0.84), x: f.w * (x.x || 0.5), y: f.h * x.y, scale: 1, rotation: 0 };
+  return { st: Object.assign(clone(DEFAULT_STYLE), font ? { fontFamily: font } : {}, x.st), text: x.text, boxW: f.w * (x.w || 0.84), x: f.w * (x.x || 0.5), y: f.h * x.y, scale: 1, rotation: x.rot || 0 };
 }
 
 // ---------- Формат ----------
@@ -1320,6 +1326,7 @@ async function bufToCanvas(buf, type) {
   const c = S.canvas(img.naturalWidth, img.naturalHeight); c.getContext('2d').drawImage(img, 0, 0); return c;
 }
 async function openProject(id) {
+  await S.fontsReady;
   const full = await S.idb.get(id, 'projects'), meta = await S.idb.get(id, 'pmeta');
   if (!full || !meta) { S.toast('Проект не найден'); return false; }
   loading = true;
@@ -1367,7 +1374,8 @@ S.ed = {
     loadDeck({ fmtKey: key, numbering: false, slides: [s] });
     lastSig = '';
   },
-  newFromTemplate(tpl) {
+  async newFromTemplate(tpl) {
+    await S.fontsReady;
     const f = FORMATS[tpl.fmt];
     const list = tpl.slides.map(d => slideFromDef(d, f));
     const meta = newMeta(); meta.name = tpl.name;
@@ -1398,9 +1406,11 @@ S.renderTemplateThumb = (tpl, width = 260) => {
     L.add(o);
   }
   const sd = slideFromDef(d, f);
-  sd.images.forEach(x => createImageItem(x.src, { x: x.x, y: x.y, scale: 1, rotation: x.rotation }, L, f));
-  sd.shapes.forEach(x => createShapeItem(x.sh, { x: x.x, y: x.y, rotation: x.rotation }, L, f));
-  sd.texts.forEach(t => createTextItem(t.st, t.text, { x: t.x, y: t.y, boxW: t.boxW }, L, f));
+  [...sd.images.map(x => ['i', x]), ...sd.shapes.map(x => ['s', x]), ...sd.texts.map(x => ['t', x])].sort((a, b) => a[1].z - b[1].z).forEach(([k, x]) => {
+    if (k === 'i') createImageItem(x.src, { x: x.x, y: x.y, scale: 1, rotation: x.rotation }, L, f);
+    else if (k === 's') createShapeItem(x.sh, { x: x.x, y: x.y, rotation: x.rotation }, L, f);
+    else { const g = createTextItem(x.st, x.text, { x: x.x, y: x.y, boxW: x.boxW }, L, f); if (x.rotation) g.rotation(x.rotation); }
+  });
   L.draw();
   const url = st.toDataURL({ pixelRatio: width / f.w, mimeType: 'image/jpeg', quality: 0.8 });
   st.destroy(); div.remove();

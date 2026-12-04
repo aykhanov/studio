@@ -80,7 +80,7 @@ function requestIdleOrTimeout(fn) {
   queue.push(fn);
   if (qBusy) return; qBusy = true;
   const step = () => { const f = queue.shift(); if (!f) { qBusy = false; return; } try { f(); } catch (_) {} setTimeout(step, 16); };
-  setTimeout(step, 30);
+  S.fontsReady.then(() => setTimeout(step, 30));
 }
 $('tplClose').addEventListener('click', () => S.goHome());
 

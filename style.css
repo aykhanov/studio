@@ -66,6 +66,7 @@ button:disabled{opacity:.35}
 #tplSections h2{margin:18px 16px 10px;font-size:28px;font-weight:800}
 .tplCard{border:0;padding:0;background:#222;border-radius:22px;overflow:hidden;position:relative;flex:0 0 150px;height:188px}
 .tplCard.reel{flex-basis:120px;height:213px}
+.tplCard.sq{flex-basis:188px}
 .tplCard img{width:100%;height:100%;object-fit:cover;display:block}
 .tplCard .badge{position:absolute;left:8px;bottom:8px;background:rgba(50,50,54,.8);color:#fff;font-size:13px;padding:4px 10px;border-radius:12px}
 #pmList{padding:6px 16px}
@@ -290,6 +291,7 @@ html,body{background:#ececf0}
 .secHead[hidden]{display:none}
 #homeTpl .tplCard{flex-basis:118px;height:148px;border-radius:18px;background:#eee;box-shadow:0 4px 14px rgba(0,0,0,.08)}
 #homeTpl .tplCard.reel{flex-basis:84px}
+#homeTpl .tplCard.sq{flex-basis:148px}
 #homeTpl .tplCard .badge{font-size:11px;padding:3px 8px}
 .recentCard img{border-radius:16px;box-shadow:0 4px 14px rgba(0,0,0,.08)}
 .recentCard span{color:#333;font-weight:500}

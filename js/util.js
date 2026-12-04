@@ -3,7 +3,7 @@
 window.S = window.S || {};
 (() => {
 const S = window.S;
-S.VERSION = '1.2';
+S.VERSION = '1.3';
 S.$ = id => document.getElementById(id);
 S.$$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
 S.clone = o => JSON.parse(JSON.stringify(o));
@@ -142,4 +142,13 @@ S.idb = (() => {
     del: (k, st) => run(st, 'readwrite', s => s.delete(k)),
   };
 })();
+})();
+
+// Встроенные шрифты (fonts.css): загрузить заранее, чтобы холст рисовал их сразу
+(() => {
+  const S = window.S;
+  const faces = ['400 40px "Caveat"', '700 40px "Caveat"', '400 40px "Marck Script"', '400 40px "Playfair Display"', 'italic 400 40px "Playfair Display"', '700 40px "Playfair Display"', 'italic 700 40px "Playfair Display"', '400 40px "Montserrat"', '700 40px "Montserrat"', '800 40px "Montserrat"', '400 40px "Unbounded"', '700 40px "Unbounded"', '400 40px "Comfortaa"', '700 40px "Comfortaa"'];
+  S.fontsReady = (document.fonts && document.fonts.load)
+    ? Promise.race([Promise.all(faces.map(f => document.fonts.load(f, 'Аа Bb').catch(() => {}))), new Promise(r => setTimeout(r, 6000))])
+    : Promise.resolve();
 })();

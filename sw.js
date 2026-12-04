@@ -1,12 +1,12 @@
 // Офлайн-режим. Основные файлы — свежие при наличии сети; большие файлы модели — из памяти.
-const CACHE = 'studio-v12';
+const CACHE = 'studio-v13';
 const ASSETS = [
-  './', './index.html', './style.css', './manifest.webmanifest',
-  './js/util.js', './js/fx.js', './js/seg.js', './js/templates.js', './js/phototool.js', './js/editor.js', './js/main.js',
+  './', './index.html', './style.css', './fonts.css', './manifest.webmanifest',
+  './js/util.js', './js/fx.js', './js/seg.js', './js/templates.js', './js/templates2.js', './js/phototool.js', './js/editor.js', './js/main.js',
   './vendor/konva.min.js', './vendor/stackblur.min.js',
   './icons/icon-180.png', './icons/icon-192.png', './icons/icon-512.png'
 ];
-const BIG = /\/(models|vendor\/ort)\//;
+const BIG = /\/(models|vendor\/ort|fonts)\//;
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));
