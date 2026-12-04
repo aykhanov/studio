@@ -35,9 +35,9 @@ const DEFAULT_STYLE = {
   size: 96, lineHeight: 1.15, spacing: 0,
   fillType: 'color', color: '#ffffff', color2: '#ffd60a', gradDir: 'v', opacity: 1,
   strokeW: 0, strokeColor: '#000000',
-  shadow: 0, shadowDist: 0, shadowOpacity: 0.75, shadowColor: '#000000',
+  shadow: 0, shadowDist: 0, shadowX: 0, shadowOpacity: 0.75, shadowColor: '#000000',
   blur: 0,
-  plate: false, plateColor: '#000000', plateOpacity: 0.6, plateRadius: 24, platePad: 28, plateBlur: 0,
+  plate: false, plateColor: '#000000', plateOpacity: 0.6, plateRadius: 24, platePad: 28, plateBlur: 0, plateStroke: 0, plateStrokeColor: '#ffffff',
 };
 const BUILTIN_PRESETS = [
   { name: 'Заголовок', st: { size: 112, bold: true, shadow: 24, shadowDist: 6, shadowOpacity: 0.6 } },
@@ -185,14 +185,15 @@ function renderItem(g, main = true) {
   txt.stroke(st.strokeW > 0 ? st.strokeColor : null);
   txt.strokeWidth(st.strokeW);
   txt.fillAfterStrokeEnabled(st.fillType !== 'none');
-  const shadowOn = (st.shadow > 0 || st.shadowDist > 0) && st.shadowOpacity > 0;
-  txt.shadowEnabled(shadowOn);
-  txt.setAttrs({ shadowColor: st.shadowColor, shadowBlur: st.shadow, shadowOpacity: st.shadowOpacity, shadowOffset: { x: 0, y: st.shadowDist }, shadowForStrokeEnabled: true });
+  const shadowOn = (st.shadow > 0 || st.shadowDist || st.shadowX) && st.shadowOpacity > 0;
+  txt.shadowEnabled(!!shadowOn);
+  txt.setAttrs({ shadowColor: st.shadowColor, shadowBlur: st.shadow, shadowOpacity: st.shadowOpacity, shadowOffset: { x: st.shadowX || 0, y: st.shadowDist || 0 }, shadowForStrokeEnabled: true });
   const lines = txt.textArr || [];
   const lw = lines.length ? Math.max(...lines.map(l => l.width)) : 0;
   const pw = Math.min(boxW, lw + pad * 2 + st.strokeW);
   const px = st.align === 'left' ? 0 : st.align === 'right' ? boxW - pw : (boxW - pw) / 2;
-  plate.setAttrs({ visible: st.plate, x: px, y: 0, width: pw, height: h, fill: st.plateColor, opacity: st.plateOpacity, cornerRadius: Math.min(st.plateRadius, h / 2, pw / 2) });
+  plate.setAttrs({ visible: st.plate, x: px, y: 0, width: pw, height: h, fill: rgba(st.plateColor, st.plateOpacity), opacity: 1, cornerRadius: Math.min(st.plateRadius, h / 2, pw / 2),
+    stroke: st.plateStroke > 0 ? st.plateStrokeColor : null, strokeWidth: st.plateStroke || 0 });
   g.offset({ x: boxW / 2, y: h / 2 });
   if (st.blur > 0) {
     txt.filters([Konva.Filters.Blur]); txt.blurRadius(st.blur);
@@ -200,6 +201,57 @@ function renderItem(g, main = true) {
   } else txt.filters([]);
   if (main) { renderFrost(g); tr.forceUpdate(); layer.batchDraw(); }
 }
+function rgba(hex, a) {
+  const h = S.normHex(hex) || '#000000', n = parseInt(h.slice(1), 16);
+  return `rgba(${n >> 16 & 255},${n >> 8 & 255},${n & 255},${a})`;
+}
+
+// ---------- Фигуры и картинки-слои ----------
+const DEFAULT_SHAPE = { kind: 'rect', w: 400, h: 240, fill: '#ffffff', fillOn: true, stroke: '#111111', strokeW: 0, radius: 24, opacity: 1 };
+function createShapeItem(sh, pos, L = layer, f = fmt) {
+  const g = new Konva.Group({ x: pos ? pos.x : f.w / 2, y: pos ? pos.y : f.h / 2, rotation: pos && pos.rotation || 0, draggable: L === layer, name: 'shapeItem' });
+  g.setAttr('sh', Object.assign(clone(DEFAULT_SHAPE), sh || {}));
+  L.add(g);
+  renderShape(g);
+  if (L === layer) {
+    g.on('dragstart transformstart', () => checkpoint());
+    g.on('transformend', () => {
+      const s = g.getAttr('sh');
+      s.w = Math.max(4, s.w * Math.abs(g.scaleX())); s.h = Math.max(2, s.h * Math.abs(g.scaleY()));
+      g.scale({ x: 1, y: 1 }); renderShape(g);
+    });
+    tr.moveToTop();
+  }
+  return g;
+}
+function renderShape(g) {
+  const s = g.getAttr('sh');
+  g.destroyChildren();
+  const common = { fill: s.fillOn ? s.fill : null, stroke: s.strokeW > 0 ? s.stroke : null, strokeWidth: s.strokeW, opacity: s.opacity };
+  let node;
+  if (s.kind === 'ellipse') node = new Konva.Ellipse(Object.assign({ x: s.w / 2, y: s.h / 2, radiusX: s.w / 2, radiusY: s.h / 2 }, common));
+  else if (s.kind === 'line') node = new Konva.Rect(Object.assign({ width: s.w, height: s.h, cornerRadius: s.h / 2 }, common));
+  else node = new Konva.Rect(Object.assign({ width: s.w, height: s.h, cornerRadius: Math.min(s.radius, s.w / 2, s.h / 2) }, common));
+  // невидимая подложка, чтобы за фигуру без заливки было удобно хвататься
+  g.add(new Konva.Rect({ width: s.w, height: s.h, fill: 'rgba(0,0,0,0.001)' }), node);
+  g.offset({ x: s.w / 2, y: s.h / 2 });
+  if (g.getLayer() === layer) { tr.forceUpdate(); layer.batchDraw(); }
+}
+function createImageItem(c, pos, L = layer, f = fmt) {
+  const sc = pos && pos.scale || Math.min(f.w * 0.6 / c.width, f.h * 0.5 / c.height);
+  const n = new Konva.Image({ image: c, width: c.width, height: c.height, offsetX: c.width / 2, offsetY: c.height / 2,
+    x: pos ? pos.x : f.w / 2, y: pos ? pos.y : f.h / 2, scaleX: sc, scaleY: sc, rotation: pos && pos.rotation || 0, draggable: L === layer, name: 'imgItem' });
+  L.add(n);
+  if (L === layer) { n.on('dragstart transformstart', () => checkpoint()); tr.moveToTop(); }
+  return n;
+}
+function setLocked(n, v) {
+  n.setAttr('locked', !!v);
+  n.draggable(!v);
+  if (n === selected) applyTr();
+}
+const isLocked = n => !!(n && n.getAttr('locked'));
+
 // матовое стекло под плашкой
 let bgVersion = 0, bgCache = null;
 function blurredBg(radius) {
@@ -240,13 +292,34 @@ function refreshPlates() {
 
 // ---------- Выбор ----------
 const isText = () => !!selected && selected.hasName('textItem');
+const isShape = () => !!selected && selected.hasName('shapeItem');
+const isImg = () => !!selected && selected.hasName('imgItem');
+function applyTr() {
+  const n = selected;
+  tr.nodes(n ? [n] : []);
+  const lk = isLocked(n);
+  tr.resizeEnabled(!lk); tr.rotateEnabled(!lk);
+  tr.borderDash(lk ? [6, 4] : null);
+  tr.keepRatio(!isShape());
+  tr.enabledAnchors(isShape() ? ['top-left', 'top-center', 'top-right', 'middle-left', 'middle-right', 'bottom-left', 'bottom-center', 'bottom-right'] : ['top-left', 'top-right', 'bottom-left', 'bottom-right']);
+  tr.moveToTop();
+  syncLockButtons();
+  layer.batchDraw();
+}
+function syncLockButtons() {
+  const lk = isLocked(selected);
+  $$('.toolrow [data-tool=lock]').forEach(b => { b.classList.toggle('active', lk); b.lastChild.textContent = lk ? 'Открепить' : 'Закрепить'; b.querySelector('span').textContent = lk ? '🔒' : '🔓'; });
+}
 function select(node) {
   selected = node;
-  tr.nodes(node ? [node] : []);
-  tr.moveToTop();
+  applyTr();
   const t = isText();
   document.body.classList.toggle('has-text', t);
+  document.body.classList.toggle('has-shape', isShape());
+  document.body.classList.toggle('has-img', isImg());
   if (!t && ['font', 'color', 'style', 'align', 'presets'].includes(sheetName)) closeSheet();
+  if (!isShape() && sheetName === 'shape') closeSheet();
+  if (isShape()) syncShapeControls();
   if (t) syncTextControls();
   syncSwatches();
   layer.batchDraw();
@@ -258,6 +331,9 @@ stage.on('click tap', e => {
   if (n.getParent() && n.getParent().className === 'Transformer') return;
   if (editing) { finishEdit(); return; }
   if (n === stage || n === bg || n === overlay) { select(null); closeSheet(); return; }
+  const shp = n.findAncestor('.shapeItem');
+  if (shp) { select(shp); return; }
+  if (n.hasName('imgItem')) { select(n); return; }
   const item = n.findAncestor('.textItem');
   if (item) {
     const now = Date.now();
@@ -276,7 +352,7 @@ stage.on('touchstart', e => {
   const t = e.evt.touches;
   if (t.length !== 2 || editing) return;
   const n = selected || photo;
-  if (!n) return;
+  if (!n || isLocked(n)) return;
   e.evt.preventDefault();
   if (n.isDragging()) n.stopDrag();
   n.draggable(false);
@@ -299,6 +375,7 @@ stage.on('touchmove', e => {
 stage.on('touchend touchcancel', e => {
   if (pinch && e.evt.touches.length < 2) {
     pinch.n.draggable(true);
+    if (pinch.n.hasName('shapeItem')) pinch.n.fire('transformend');
     if (!pinch.n.hasName('textItem')) refreshPlates();
     pinch = null;
   }
@@ -311,7 +388,7 @@ function deckState() {
     cur, fmtKey, numbering,
     slides: slides.map((s, i) => {
       const x = i === cur ? snapshot(false) : s;
-      return x ? Object.assign({}, x, { texts: clone(x.texts || []), photo: x.photo ? Object.assign({}, x.photo, { attrs: Object.assign({}, x.photo.attrs) }) : null, thumb: i === cur ? (s && s.thumb) : x.thumb }) : null;
+      return x ? Object.assign({}, x, { texts: clone(x.texts || []), shapes: clone(x.shapes || []), images: (x.images || []).map(o => Object.assign({}, o)), photo: x.photo ? Object.assign({}, x.photo, { attrs: Object.assign({}, x.photo.attrs) }) : null, thumb: i === cur ? (s && s.thumb) : x.thumb }) : null;
     }),
   };
 }
@@ -331,11 +408,12 @@ $('edRedo').addEventListener('click', () => { if (editing) finishEdit(); const d
 
 // ---------- Нижние шторки ----------
 let sheetName = null;
-const SHEET_TITLES = { photo: 'Фото', bg: 'Фон', fx: 'Эффекты', tpl: 'Шаблон слайда', slides: 'Слайды', font: 'Шрифт', color: 'Цвет текста', style: 'Тень, плашка, размытие', align: 'Размер и выравнивание', presets: 'Пресеты стиля', layers: 'Слои', format: 'Формат' };
+const SHEET_TITLES = { shapes: 'Фигуры', shape: 'Фигура: цвет и обводка', photo: 'Фото', bg: 'Фон', fx: 'Эффекты', tpl: 'Шаблон слайда', slides: 'Слайды', font: 'Шрифт', color: 'Цвет текста', style: 'Тень, плашка, размытие', align: 'Размер и выравнивание', presets: 'Пресеты стиля', layers: 'Слои', format: 'Формат' };
 function openSheet(name) {
   if (sheetName === name) { closeSheet(); return; }
   sheetName = name;
   $('sheet').hidden = false;
+  document.body.classList.add('sheet-open');
   $('sheetTitle').textContent = SHEET_TITLES[name] || '';
   $$('#sheet [data-sheet]').forEach(s => s.hidden = s.dataset.sheet !== name);
   $$('.toolrow button[data-tool]').forEach(b => b.classList.toggle('on', b.dataset.tool === name));
@@ -346,12 +424,15 @@ function openSheet(name) {
   if (name === 'bg') syncBgControls();
   if (name === 'photo') syncPhotoSheet();
   if (name === 'format') S.setSeg($('formatSeg'), fmtKey);
+  if (name === 'shape') syncShapeControls();
+  if (name === 'style') { showStyleTab(styleTab); syncPad(); }
   if (isText()) syncTextControls();
   syncSwatches();
   requestAnimationFrame(fit);
 }
 function closeSheet() {
   sheetName = null; $('sheet').hidden = true;
+  document.body.classList.remove('sheet-open');
   $$('.toolrow button[data-tool]').forEach(b => b.classList.remove('on'));
   requestAnimationFrame(fit);
 }
@@ -361,8 +442,12 @@ $$('.toolrow button[data-tool]').forEach(b => b.addEventListener('click', () => 
   if (t === 'text') { addText(); return; }
   if (t === 'grid') { gridOn = !gridOn; gridGroup.visible(gridOn); ui.batchDraw(); b.classList.toggle('active', gridOn); return; }
   if (t === 'edit') { if (isText()) startEdit(selected); return; }
-  if (t === 'dup') { dupText(); return; }
-  if (t === 'del') { delText(); return; }
+  if (t === 'dup') { dupItem(); return; }
+  if (t === 'del') { delItem(); return; }
+  if (t === 'lock') { if (selected) { checkpoint(); setLocked(selected, !isLocked(selected)); S.toast(isLocked(selected) ? 'Слой закреплён — его нельзя сдвинуть' : 'Слой откреплён'); } return; }
+  if (t === 'paste') { pasteFromClipboard(); return; }
+  if (t === 'imgcut') { runFxOn('cutout'); return; }
+  if (t === 'imgreplace') { replaceImage(); return; }
   if (t === 'done') { select(null); closeSheet(); return; }
   openSheet(t);
 }));
@@ -408,15 +493,58 @@ function syncTextControls() {
   $$('#sheet [data-toggle]').forEach(b => b.classList.toggle('on', !!st[b.dataset.toggle]));
   syncFlags();
   syncSwatches();
+  if (sheetName === 'style') syncPad();
 }
-$('glowBtn').addEventListener('click', () => {
+// ---------- Тень: пресеты + джойстик ----------
+let styleTab = 'shadow';
+function showStyleTab(v) {
+  styleTab = v;
+  S.setSeg($('styleTabs'), v);
+  $$('#sheet [data-stab]').forEach(x => x.hidden = x.dataset.stab !== v);
+}
+S.segment($('styleTabs'), v => showStyleTab(v));
+const SHADOW_PRESETS = {
+  none: { shadow: 0, shadowDist: 0, shadowX: 0 },
+  soft: { shadow: 26, shadowDist: 8, shadowX: 0, shadowOpacity: 0.55, shadowColor: '#000000' },
+  hard: { shadow: 0, shadowDist: 8, shadowX: 8, shadowOpacity: 1 },
+  drop: { shadow: 6, shadowDist: 16, shadowX: 0, shadowOpacity: 0.8, shadowColor: '#000000' },
+  glow: { shadow: 40, shadowDist: 0, shadowX: 0, shadowOpacity: 1 },
+  outline: { shadow: 3, shadowDist: 0, shadowX: 0, shadowOpacity: 1, shadowColor: '#000000' },
+};
+$$('[data-shadow]').forEach(b => b.addEventListener('click', () => {
+  if (!isText()) return;
+  const st = selected.getAttr('st'), k = b.dataset.shadow;
+  const p = Object.assign({}, SHADOW_PRESETS[k]);
+  if (k === 'glow') p.shadowColor = st.fillType === 'color' && st.color.toLowerCase() !== '#ffffff' ? st.color : '#ff3bd4';
+  if (k === 'hard') p.shadowColor = st.color.toLowerCase() === '#000000' || st.color.toLowerCase() === '#111111' ? '#ff3b30' : '#000000';
+  setStyle(p); syncTextControls(); syncPad();
+  $$('[data-shadow]').forEach(x => x.classList.toggle('on', x === b));
+}));
+const PAD_MAX = 40;
+function syncPad() {
   if (!isText()) return;
   const st = selected.getAttr('st');
-  const c = st.fillType === 'color' && st.color.toLowerCase() !== '#ffffff' ? st.color : '#ff3bd4';
-  setStyle({ shadow: 40, shadowDist: 0, shadowOpacity: 1, shadowColor: c }); syncTextControls();
-});
-$('shadowBtn').addEventListener('click', () => { setStyle({ shadow: 24, shadowDist: 6, shadowOpacity: 0.6, shadowColor: '#000000' }); syncTextControls(); });
-$('noShadowBtn').addEventListener('click', () => { setStyle({ shadow: 0, shadowDist: 0 }); syncTextControls(); });
+  const k = $('shadowKnob');
+  k.style.left = (50 + (st.shadowX || 0) / PAD_MAX * 50) + '%';
+  k.style.top = (50 + (st.shadowDist || 0) / PAD_MAX * 50) + '%';
+  $('padVal').textContent = `${Math.round(st.shadowX || 0)}, ${Math.round(st.shadowDist || 0)}`;
+}
+(() => {
+  const pad = $('shadowPad'); let on = false;
+  const set = e => {
+    const b = pad.getBoundingClientRect();
+    let x = ((e.clientX - b.left) / b.width - 0.5) * 2 * PAD_MAX, y = ((e.clientY - b.top) / b.height - 0.5) * 2 * PAD_MAX;
+    x = Math.max(-PAD_MAX, Math.min(PAD_MAX, x)); y = Math.max(-PAD_MAX, Math.min(PAD_MAX, y));
+    if (Math.abs(x) < 2) x = 0; if (Math.abs(y) < 2) y = 0;
+    const st = selected.getAttr('st');
+    const patch = { shadowX: Math.round(x), shadowDist: Math.round(y) };
+    if (!(st.shadowOpacity > 0)) patch.shadowOpacity = 0.8;
+    setStyle(patch); syncPad();
+  };
+  pad.addEventListener('pointerdown', e => { if (!isText()) return; e.preventDefault(); pad.setPointerCapture(e.pointerId); on = true; checkpoint(); set(e); });
+  pad.addEventListener('pointermove', e => { if (on) set(e); });
+  pad.addEventListener('pointerup', () => { on = false; }); pad.addEventListener('pointercancel', () => { on = false; });
+})();
 
 // ---------- Действия с текстом ----------
 function addText(st) {
@@ -436,6 +564,52 @@ function dupText() {
   select(g);
 }
 function delText() { if (!isText()) return; checkpoint(); const s = selected; select(null); s.destroy(); layer.batchDraw(); }
+function dupItem() {
+  if (isText()) return dupText();
+  if (!selected || selected === photo) return;
+  checkpoint();
+  const s = selected; let n;
+  if (isShape()) n = createShapeItem(clone(s.getAttr('sh')), { x: s.x() + 40, y: s.y() + 40, rotation: s.rotation() });
+  else n = createImageItem(s.image(), { x: s.x() + 40, y: s.y() + 40, scale: s.scaleX(), rotation: s.rotation() });
+  select(n);
+}
+function delItem() {
+  if (!selected) return;
+  checkpoint(); const s = selected; select(null);
+  if (s === photo) setPhotoCanvas(null); else s.destroy();
+  layer.batchDraw();
+}
+
+// ---------- Фигуры: добавить и настроить ----------
+const SHAPE_PRESETS = {
+  rect: { kind: 'rect', w: 520, h: 320, radius: 0, fill: '#ffffff', fillOn: true },
+  round: { kind: 'rect', w: 520, h: 320, radius: 40, fill: '#ffffff', fillOn: true },
+  pill: { kind: 'rect', w: 520, h: 110, radius: 55, fill: '#111111', fillOn: true },
+  frame: { kind: 'rect', w: 640, h: 800, radius: 0, fillOn: false, strokeW: 4, stroke: '#ffffff' },
+  outline: { kind: 'rect', w: 520, h: 110, radius: 55, fillOn: false, strokeW: 4, stroke: '#111111' },
+  circle: { kind: 'ellipse', w: 300, h: 300, fill: '#ff3b30', fillOn: true },
+  ring: { kind: 'ellipse', w: 360, h: 200, fillOn: false, strokeW: 5, stroke: '#c8242b' },
+  line: { kind: 'line', w: 700, h: 4, fill: '#111111', fillOn: true },
+};
+$$('[data-addshape]').forEach(b => b.addEventListener('click', () => {
+  checkpoint();
+  const n = createShapeItem(clone(SHAPE_PRESETS[b.dataset.addshape]));
+  select(n); openSheet('shape');
+}));
+function syncShapeControls() {
+  if (!isShape()) return;
+  const sh = selected.getAttr('sh');
+  $('shStrokeW').value = sh.strokeW; $('shStrokeWOut').textContent = sh.strokeW;
+  $('shRadius').value = sh.radius; $('shRadiusOut').textContent = Math.round(sh.radius);
+  $('shOpacity').value = Math.round(sh.opacity * 100); $('shOpacityOut').textContent = Math.round(sh.opacity * 100);
+  S.setSeg($('shFillOn'), sh.fillOn ? 'on' : 'off');
+  syncSwatches();
+}
+function setShape(patch) { if (!isShape()) return; checkpointSoon(); Object.assign(selected.getAttr('sh'), patch); renderShape(selected); }
+$('shStrokeW').addEventListener('input', () => { $('shStrokeWOut').textContent = $('shStrokeW').value; setShape({ strokeW: +$('shStrokeW').value }); });
+$('shRadius').addEventListener('input', () => { $('shRadiusOut').textContent = $('shRadius').value; setShape({ radius: +$('shRadius').value }); });
+$('shOpacity').addEventListener('input', () => { $('shOpacityOut').textContent = $('shOpacity').value; setShape({ opacity: +$('shOpacity').value / 100 }); });
+S.segment($('shFillOn'), v => setShape({ fillOn: v === 'on' }));
 
 // ---------- Редактирование текста прямо на слайде ----------
 const ta = $('inlineText');
@@ -616,10 +790,14 @@ const PALETTE = (() => {
 })();
 function currentColor(k) {
   if (k === 'bg') return bg.fill();
+  if (k === 'shFill') return isShape() ? selected.getAttr('sh').fill : '#ffffff';
+  if (k === 'shStroke') return isShape() ? selected.getAttr('sh').stroke : '#111111';
   return isText() ? selected.getAttr('st')[k] : DEFAULT_STYLE[k];
 }
 function applyColor(k, c) {
   if (k === 'bg') { checkpointSoon(); bg.fill(c); refreshPlates(); layer.batchDraw(); }
+  else if (k === 'shFill') { setShape({ fill: c, fillOn: true }); syncShapeControls(); }
+  else if (k === 'shStroke') { setShape(Object.assign({ stroke: c }, isShape() && !selected.getAttr('sh').strokeW ? { strokeW: 4 } : {})); syncShapeControls(); }
   else {
     const patch = { [k]: c };
     if (k === 'color' && isText() && selected.getAttr('st').fillType === 'none') patch.fillType = 'color';
@@ -731,21 +909,29 @@ $('savePresetBtn').addEventListener('click', () => {
 });
 
 // ---------- Слои ----------
+const isItem = n => n.hasName('textItem') || n.hasName('photo') || n.hasName('imgItem') || n.hasName('shapeItem');
+function layerName(n) {
+  if (n.hasName('photo')) return '🖼 Фон-фото';
+  if (n.hasName('imgItem')) return '🏞 Картинка';
+  if (n.hasName('shapeItem')) return ({ rect: '▭ Прямоугольник', ellipse: '◯ Круг', line: '— Линия' })[n.getAttr('sh').kind] || '▭ Фигура';
+  return 'T  ' + (n.getAttr('textValue') || '').replace(/\n/g, ' ').slice(0, 26);
+}
 function renderLayers() {
   const box = $('layersList'); box.innerHTML = '';
-  const items = layer.getChildren(n => n.hasName('textItem') || n.hasName('photo')).slice().reverse();
+  const items = layer.getChildren(isItem).slice().reverse();
   if (!items.length) { box.innerHTML = '<p class="hint">На слайде пока ничего нет</p>'; return; }
   items.forEach(n => {
-    const row = document.createElement('div'); row.className = 'layerRow' + (n === selected ? ' on' : '');
-    const name = document.createElement('span');
-    name.textContent = n.hasName('photo') ? '🖼 Фото' : 'T  ' + (n.getAttr('textValue') || '').replace(/\n/g, ' ').slice(0, 30);
+    const row = document.createElement('div'); row.className = 'layerRow' + (n === selected ? ' on' : '') + (isLocked(n) ? ' locked' : '');
+    const name = document.createElement('span'); name.textContent = layerName(n);
+    const lock = document.createElement('button'); lock.textContent = isLocked(n) ? '🔒' : '🔓'; lock.title = 'Закрепить';
     const up = document.createElement('button'); up.textContent = '↑';
     const down = document.createElement('button'); down.textContent = '↓';
     const del = document.createElement('button'); del.textContent = '✕'; del.className = 'danger';
+    lock.addEventListener('click', e => { e.stopPropagation(); checkpoint(); setLocked(n, !isLocked(n)); renderLayers(); });
     up.addEventListener('click', e => { e.stopPropagation(); checkpoint(); n.moveUp(); tr.moveToTop(); if (counter) counter.moveToTop(); layer.batchDraw(); renderLayers(); });
     down.addEventListener('click', e => { e.stopPropagation(); checkpoint(); if (n.zIndex() > 2) n.moveDown(); layer.batchDraw(); renderLayers(); });
     del.addEventListener('click', e => { e.stopPropagation(); checkpoint(); if (n === selected) select(null); if (n === photo) { setPhotoCanvas(null); } else n.destroy(); layer.batchDraw(); renderLayers(); });
-    row.append(name, up, down, del);
+    row.append(name, lock, up, down, del);
     row.addEventListener('click', () => { select(n); renderLayers(); });
     box.appendChild(row);
   });
@@ -766,23 +952,74 @@ $('phFit').addEventListener('click', () => { if (!photo) return; checkpoint(); c
 $('phOrig').addEventListener('click', () => { if (!photo || photoOrig === photoSrc) return; checkpoint(); const a = photo.getAttrs(); setPhotoCanvas(photoOrig, photoOrig, { x: a.x, y: a.y, scaleX: a.scaleX, scaleY: a.scaleY, rotation: a.rotation }); refreshPlates(); });
 $('phRemove').addEventListener('click', () => { if (!photo) return; checkpoint(); if (selected === photo) select(null); setPhotoCanvas(null); refreshPlates(); syncPhotoSheet(); });
 $('phStretch').addEventListener('click', () => stretchPhoto());
-$$('[data-fxgroup]').forEach(b => b.addEventListener('click', () => {
-  if (!photo || photoSrc.__placeholder) { S.toast('Сначала выберите фото'); return; }
-  const g = b.dataset.fxgroup;
-  const a = photo.getAttrs(), keep = { x: a.x, y: a.y, scaleX: a.scaleX, scaleY: a.scaleY, rotation: a.rotation };
+$$('[data-fxgroup]').forEach(b => b.addEventListener('click', () => runFxOn(b.dataset.fxgroup)));
+function runFxOn(g) {
+  const target = isImg() ? selected : photo;
+  if (!target || (target === photo && photoSrc.__placeholder)) { S.toast('Сначала выберите фото'); return; }
+  const src = target.image();
+  const a = target.getAttrs(), keep = { x: a.x, y: a.y, scaleX: a.scaleX, scaleY: a.scaleY, rotation: a.rotation };
   saveCurrent();
-  S.ptool.start(g, photoSrc, {
+  S.ptool.start(g, src, {
     returnTo: 'editor', doneLabel: '✓',
     onDone: out => {
       S.show('editor');
       checkpoint();
-      // масштаб сохраняем относительно ширины
-      const k = photoSrc.width / out.width;
-      setPhotoCanvas(out, photoOrig, Object.assign({}, keep, { scaleX: keep.scaleX * k, scaleY: keep.scaleY * k }));
+      const k = src.width / out.width;
+      if (target === photo) setPhotoCanvas(out, photoOrig, Object.assign({}, keep, { scaleX: keep.scaleX * k, scaleY: keep.scaleY * k }));
+      else if (target.getLayer()) { target.image(out); target.setAttrs({ width: out.width, height: out.height, offsetX: out.width / 2, offsetY: out.height / 2, scaleX: keep.scaleX * k, scaleY: keep.scaleY * k }); select(target); }
       refreshPlates(); requestAnimationFrame(fit); saveThumbSoon();
     },
   });
-}));
+}
+// картинки-слои: из галереи / файлов / буфера обмена
+$('phAddLayer').addEventListener('click', async () => {
+  const inp = $('layerFileInput'); inp.value = '';
+  inp.onchange = async () => { const f = inp.files[0]; if (f) await addImageBlob(f); };
+  inp.click();
+});
+async function addImageBlob(blob) {
+  try {
+    const img = await S.loadImage(blob);
+    const c = S.scaled(img, 2400);
+    checkpoint();
+    const n = createImageItem(c);
+    closeSheet(); select(n); saveThumbSoon();
+    S.toast('Картинка добавлена слоем');
+  } catch (_) { S.toast('Не удалось вставить картинку'); }
+}
+async function replaceImage() {
+  if (!isImg()) return;
+  const n = selected, c0 = n.image();
+  const pic = await S.pickPhoto(); if (!pic) return;
+  checkpoint();
+  // обрезаем новое фото под пропорции слоя (как в рамке)
+  const ar = c0.width / c0.height, w = Math.min(pic.width, pic.height * ar), h = w / ar;
+  const k = Math.min(1, 2000 / Math.max(w, h));
+  const c = S.canvas(w * k, h * k);
+  c.getContext('2d').drawImage(pic, (pic.width - w) / 2, (pic.height - h) / 2, w, h, 0, 0, c.width, c.height);
+  const sc = n.scaleX() * c0.width / c.width;
+  n.image(c); n.setAttrs({ width: c.width, height: c.height, offsetX: c.width / 2, offsetY: c.height / 2, scaleX: sc, scaleY: sc });
+  select(n); layer.batchDraw(); saveThumbSoon();
+}
+async function pasteFromClipboard() {
+  try {
+    if (navigator.clipboard && navigator.clipboard.read) {
+      const items = await navigator.clipboard.read();
+      for (const it of items) {
+        const type = it.types.find(t => t.startsWith('image/'));
+        if (type) { await addImageBlob(await it.getType(type)); return; }
+      }
+    }
+    S.toast('В буфере нет картинки. Скопируйте фото или PNG и нажмите «Вставить» ещё раз', 3200);
+  } catch (e) {
+    S.toast('Нет доступа к буферу. Разрешите вставку или выберите файл в «Фотоплёнке»', 3200);
+  }
+}
+document.addEventListener('paste', e => {
+  if (!S.$('editor').classList.contains('on') || editing) return;
+  const f = [...(e.clipboardData && e.clipboardData.files || [])].find(x => x.type.startsWith('image/'));
+  if (f) { e.preventDefault(); addImageBlob(f); }
+});
 
 // ---------- Фон ----------
 function syncBgControls() {
@@ -794,16 +1031,23 @@ S.segment($('ovMode'), v => { checkpoint(); ov.darkMode = v; updateOverlay(); })
 
 // ---------- Слайды ----------
 function snapshot(withThumb = true) {
+  const texts = [], images = [], shapes = [];
+  layer.getChildren(isItem).forEach(n => {
+    const z = n.zIndex(), lk = isLocked(n);
+    if (n.hasName('textItem')) texts.push({ st: clone(n.getAttr('st')), text: n.getAttr('textValue'), boxW: n.getAttr('boxW'), x: n.x(), y: n.y(), scale: n.scaleX(), rotation: n.rotation(), z, locked: lk });
+    else if (n.hasName('imgItem')) images.push({ src: n.image(), x: n.x(), y: n.y(), scale: n.scaleX(), rotation: n.rotation(), z, locked: lk });
+    else if (n.hasName('shapeItem')) shapes.push({ sh: clone(n.getAttr('sh')), x: n.x(), y: n.y(), rotation: n.rotation(), z, locked: lk });
+  });
   return {
     bgColor: bg.fill(), dark: ov.dark, darkMode: ov.darkMode,
-    photo: photo ? { src: photoSrc, orig: photoOrig, attrs: { x: photo.x(), y: photo.y(), scaleX: photo.scaleX(), scaleY: photo.scaleY(), rotation: photo.rotation() } } : null,
-    texts: layer.find('.textItem').map(g => ({ st: clone(g.getAttr('st')), text: g.getAttr('textValue'), boxW: g.getAttr('boxW'), x: g.x(), y: g.y(), scale: g.scaleX(), rotation: g.rotation() })),
+    photo: photo ? { src: photoSrc, orig: photoOrig, locked: isLocked(photo), attrs: { x: photo.x(), y: photo.y(), scaleX: photo.scaleX(), scaleY: photo.scaleY(), rotation: photo.rotation() } } : null,
+    texts, images, shapes,
     thumb: withThumb ? slideThumb() : null,
   };
 }
 function clearStage() {
   select(null);
-  layer.find('.textItem').forEach(t => t.destroy());
+  layer.getChildren(n => n.hasName('textItem') || n.hasName('imgItem') || n.hasName('shapeItem')).slice().forEach(t => t.destroy());
   setPhotoCanvas(null);
 }
 function restore(s, index) {
@@ -812,11 +1056,20 @@ function restore(s, index) {
   clearStage();
   bg.fill(s.bgColor || '#ffffff');
   ov.dark = s.dark || 0; ov.darkMode = s.darkMode || 'all';
-  if (s.photo && s.photo.src) setPhotoCanvas(s.photo.src, s.photo.orig, s.photo.attrs);
-  (s.texts || []).forEach(t => {
-    const g = createTextItem(t.st, t.text, { x: t.x, y: t.y, boxW: t.boxW });
-    g.scale({ x: t.scale || 1, y: t.scale || 1 }); g.rotation(t.rotation || 0); renderItem(g);
+  if (s.photo && s.photo.src) { setPhotoCanvas(s.photo.src, s.photo.orig, s.photo.attrs); if (s.photo.locked) setLocked(photo, true); }
+  const all = [
+    ...(s.images || []).map(x => ({ t: 'img', x })),
+    ...(s.shapes || []).map(x => ({ t: 'shape', x })),
+    ...(s.texts || []).map(x => ({ t: 'text', x })),
+  ].map((o, i) => Object.assign(o, { z: o.x.z == null ? 1000 + i : o.x.z })).sort((a, b) => a.z - b.z);
+  all.forEach(({ t, x }) => {
+    let n;
+    if (t === 'shape') n = createShapeItem(x.sh, { x: x.x, y: x.y, rotation: x.rotation });
+    else if (t === 'img') { if (!x.src) return; n = createImageItem(x.src, { x: x.x, y: x.y, scale: x.scale, rotation: x.rotation }); }
+    else { n = createTextItem(x.st, x.text, { x: x.x, y: x.y, boxW: x.boxW }); n.scale({ x: x.scale || 1, y: x.scale || 1 }); n.rotation(x.rotation || 0); renderItem(n); }
+    if (x.locked) setLocked(n, true);
   });
+  tr.moveToTop();
   updateOverlay();
   updateCounter(index == null ? cur : index);
 }
@@ -868,7 +1121,7 @@ function addSlide() {
   cur++; restore(slides[cur]); renderBar();
   S.toast(`Слайд ${cur + 1} из ${slides.length}`);
 }
-const cloneSlide = s => Object.assign({}, s, { texts: clone(s.texts || []), photo: s.photo ? Object.assign({}, s.photo, { attrs: clone(s.photo.attrs) }) : null });
+const cloneSlide = s => Object.assign({}, s, { texts: clone(s.texts || []), shapes: clone(s.shapes || []), images: (s.images || []).map(o => Object.assign({}, o)), photo: s.photo ? Object.assign({}, s.photo, { attrs: clone(s.photo.attrs) }) : null });
 $('slideAdd').addEventListener('click', addSlide);
 $('slideDup').addEventListener('click', () => { checkpoint(); saveCurrent(); slides.splice(cur + 1, 0, cloneSlide(slides[cur])); cur++; restore(slides[cur]); renderBar(); S.toast('Слайд скопирован'); });
 $('slideDel').addEventListener('click', () => {
@@ -925,6 +1178,22 @@ S.LAYOUTS.forEach(L => {
   $('layoutList').appendChild(b);
 });
 $('openGallery').addEventListener('click', () => S.openTemplates());
+function shapeFromDef(d, f = fmt) {
+  return { sh: { kind: d.kind || 'rect', w: d.w, h: d.h, fill: d.fill || '#ffffff', fillOn: d.fillOn !== undefined ? d.fillOn : !!d.fill, stroke: d.stroke || '#111111', strokeW: d.strokeW || 0, radius: d.radius || 0, opacity: d.opacity == null ? 1 : d.opacity }, x: d.cx == null ? f.w / 2 : d.cx, y: d.cy * f.h, rotation: d.rot || 0 };
+}
+function imageFromDef(d, f = fmt) {
+  return { src: S.photoPlaceholder(Math.round(d.w), Math.round(d.h)), x: d.cx == null ? f.w / 2 : d.cx, y: d.cy * f.h, scale: 1, rotation: d.rot || 0 };
+}
+function slideFromDef(d, f) {
+  const ph = S.photoPlaceholder(f.w, f.h);
+  return {
+    bgColor: d.bg || '#ffffff', dark: d.dark || 0, darkMode: d.darkMode || 'all',
+    photo: d.photo ? { src: ph, orig: ph, attrs: { x: f.w / 2, y: f.h / 2, scaleX: 1, scaleY: 1, rotation: 0 } } : null,
+    shapes: (d.shapes || []).map(x => shapeFromDef(x, f)),
+    images: (d.images || []).map(x => imageFromDef(x, f)),
+    texts: (d.texts || []).map(x => textFromDef(x, null, f)),
+  };
+}
 function textFromDef(x, font, f = fmt) {
   return { st: Object.assign(clone(DEFAULT_STYLE), font ? { fontFamily: font } : {}, x.st), text: x.text, boxW: f.w * (x.w || 0.84), x: f.w * (x.x || 0.5), y: f.h * x.y, scale: 1, rotation: 0 };
 }
@@ -942,7 +1211,7 @@ function setFormat(key, withHistory) {
   $('edFormat').textContent = fmt.label;
   slides.forEach(sl => {
     if (!sl) return;
-    (sl.texts || []).forEach(t => { t.y = t.y * fmt.h / old.h; });
+    [...(sl.texts || []), ...(sl.images || []), ...(sl.shapes || [])].forEach(t => { t.y = t.y * fmt.h / old.h; });
     if (sl.photo && sl.photo.src) { const s2 = Math.max(fmt.w / sl.photo.src.width, fmt.h / sl.photo.src.height); sl.photo.attrs = { x: fmt.w / 2, y: fmt.h / 2, scaleX: s2, scaleY: s2, rotation: 0 }; }
     if (sl.photo && sl.photo.src && sl.photo.src.__placeholder) { const ph = S.photoPlaceholder(fmt.w, fmt.h); sl.photo.src = sl.photo.orig = ph; sl.photo.attrs = { x: fmt.w / 2, y: fmt.h / 2, scaleX: 1, scaleY: 1, rotation: 0 }; }
   });
@@ -997,7 +1266,7 @@ function signature() {
   return JSON.stringify({ f: fmtKey, n: numbering, name: project.name, s: slides.map((s, i) => {
     const x = i === cur ? snapshot(false) : s;
     if (!x) return null;
-    return { bg: x.bgColor, d: x.dark, dm: x.darkMode, t: x.texts, p: x.photo ? { i: cid(x.photo.src), o: cid(x.photo.orig), a: x.photo.attrs } : null };
+    return { bg: x.bgColor, d: x.dark, dm: x.darkMode, t: x.texts, sh: x.shapes, im: (x.images || []).map(o => [cid(o.src), o.x, o.y, o.scale, o.rotation, o.z, o.locked]), p: x.photo ? { i: cid(x.photo.src), o: cid(x.photo.orig), a: x.photo.attrs, l: x.photo.locked } : null };
   }) });
 }
 const bufCache = new WeakMap();
@@ -1018,8 +1287,9 @@ async function serialize() {
   };
   for (const s of slides) {
     if (!s) { out.push(null); continue; }
-    const o = { bgColor: s.bgColor, dark: s.dark || 0, darkMode: s.darkMode || 'all', texts: s.texts || [], thumb: s.thumb || null };
-    if (s.photo && s.photo.src) o.photo = { img: await imgRef(s.photo.src), orig: await imgRef(s.photo.orig), attrs: s.photo.attrs };
+    const o = { bgColor: s.bgColor, dark: s.dark || 0, darkMode: s.darkMode || 'all', texts: s.texts || [], shapes: s.shapes || [], thumb: s.thumb || null, images: [] };
+    if (s.photo && s.photo.src) o.photo = { img: await imgRef(s.photo.src), orig: await imgRef(s.photo.orig), attrs: s.photo.attrs, locked: !!s.photo.locked };
+    for (const im of s.images || []) o.images.push(Object.assign({}, im, { src: undefined, img: await imgRef(im.src) }));
     out.push(o);
   }
   return {
@@ -1060,8 +1330,9 @@ async function openProject(id) {
     const ref = r => r === 'ph' ? S.photoPlaceholder(f.w, f.h) : (r && imgs[r]) || null;
     const list = (full.slides || []).map(o => {
       if (!o) return null;
-      const s = { bgColor: o.bgColor, dark: o.dark || 0, darkMode: o.darkMode || 'all', texts: o.texts || [], thumb: o.thumb };
-      if (o.photo) { const src = ref(o.photo.img); if (src) s.photo = { src, orig: ref(o.photo.orig) || src, attrs: o.photo.attrs }; }
+      const s = { bgColor: o.bgColor, dark: o.dark || 0, darkMode: o.darkMode || 'all', texts: o.texts || [], shapes: o.shapes || [], thumb: o.thumb };
+      if (o.photo) { const src = ref(o.photo.img); if (src) s.photo = { src, orig: ref(o.photo.orig) || src, attrs: o.photo.attrs, locked: o.photo.locked }; }
+      s.images = (o.images || []).map(im => Object.assign({}, im, { src: ref(im.img) })).filter(im => im.src);
       return s;
     });
     loadDeck({ fmtKey: full.format || 'post', numbering: !!full.numbering, slides: list.length ? list : [null] }, { id: meta.id, name: meta.name, created: meta.created });
@@ -1098,12 +1369,7 @@ S.ed = {
   },
   newFromTemplate(tpl) {
     const f = FORMATS[tpl.fmt];
-    const ph = S.photoPlaceholder(f.w, f.h);
-    const list = tpl.slides.map(d => ({
-      bgColor: d.bg || '#ffffff', dark: d.dark || 0, darkMode: d.darkMode || 'all',
-      photo: d.photo ? { src: ph, orig: ph, attrs: { x: f.w / 2, y: f.h / 2, scaleX: 1, scaleY: 1, rotation: 0 } } : null,
-      texts: d.texts.map(x => textFromDef(x, null, f)),
-    }));
+    const list = tpl.slides.map(d => slideFromDef(d, f));
     const meta = newMeta(); meta.name = tpl.name;
     loadDeck({ fmtKey: tpl.fmt, numbering: false, slides: list, rethumb: true }, meta);
     lastSig = '';
@@ -1131,7 +1397,10 @@ S.renderTemplateThumb = (tpl, width = 260) => {
     else { const top = d.darkMode === 'top'; o.fillLinearGradientStartPoint({ x: 0, y: top ? f.h * 0.65 : f.h * 0.35 }); o.fillLinearGradientEndPoint({ x: 0, y: top ? 0 : f.h }); o.fillLinearGradientColorStops([0, 'rgba(0,0,0,0)', 1, `rgba(0,0,0,${Math.min(1, d.dark / 100 * 1.15)})`]); }
     L.add(o);
   }
-  d.texts.forEach(x => { const t = textFromDef(x, null, f); const g = createTextItem(t.st, t.text, { x: t.x, y: t.y, boxW: t.boxW }, L, f); });
+  const sd = slideFromDef(d, f);
+  sd.images.forEach(x => createImageItem(x.src, { x: x.x, y: x.y, scale: 1, rotation: x.rotation }, L, f));
+  sd.shapes.forEach(x => createShapeItem(x.sh, { x: x.x, y: x.y, rotation: x.rotation }, L, f));
+  sd.texts.forEach(t => createTextItem(t.st, t.text, { x: t.x, y: t.y, boxW: t.boxW }, L, f));
   L.draw();
   const url = st.toDataURL({ pixelRatio: width / f.w, mimeType: 'image/jpeg', quality: 0.8 });
   st.destroy(); div.remove();

@@ -123,7 +123,7 @@
   <div class="ptBottom">
     <div class="ptParams"><div id="ptTabs"></div><span id="ptValue">0</span></div>
     <div class="ruler" id="ptRuler"><div class="rulerTicks"></div><div id="ptFill"></div><div id="ptMark"></div></div>
-    <p class="ptHint">Ведите пальцем по фото влево-вправо, чтобы менять силу. Зажмите — покажу оригинал</p>
+    <p class="ptHint">Силу меняйте ползунком или ведя пальцем по фото влево-вправо. Зажмите фото — покажу оригинал</p>
     <div class="ptDrawRow">
       <div class="seg dark" id="ptDrawTool">
         <button data-v="brush" class="on">🖌 Кисть</button>
@@ -208,6 +208,7 @@
           <button class="needPhoto" data-fxgroup="cutout"><span>✂</span>Удалить фон</button>
         </div>
         <div class="row"><button class="btn needPhoto" id="phOrig">Вернуть оригинал</button><button class="btn danger needPhoto" id="phRemove">Убрать фото</button></div>
+        <button class="btn wide" id="phAddLayer">＋ Добавить картинку слоем (PNG, стикер, второе фото)</button>
         <button class="btn wide needPhoto" id="phStretch">Растянуть фото на все слайды (бесшовная карусель)</button>
         <p class="hint">Фото можно двигать пальцем, а двумя пальцами — увеличивать и поворачивать</p>
       </div>
@@ -288,27 +289,69 @@
       </div>
       <!-- Стиль -->
       <div data-sheet="style">
-        <h4>Тень и свечение</h4>
-        <div class="row">
-          <button class="btn" id="glowBtn">✨ Свечение</button>
-          <button class="btn" id="shadowBtn">Тень</button>
-          <button class="btn" id="noShadowBtn">Без тени</button>
+        <div class="row seg" id="styleTabs">
+          <button data-v="shadow" class="on">Тень</button>
+          <button data-v="plate">Плашка</button>
+          <button data-v="blur">Размытие</button>
         </div>
-        <label class="slider"><span>Мягкость</span><input type="range" data-k="shadow" min="0" max="80"><output></output></label>
-        <label class="slider"><span>Смещение</span><input type="range" data-k="shadowDist" min="0" max="40"><output></output></label>
-        <label class="slider"><span>Сила</span><input type="range" data-k="shadowOpacity" data-div="100" min="0" max="100"><output></output></label>
-        <div class="row swatches" data-swatch="shadowColor"><span class="lbl">Цвет</span></div>
-        <h4>Размытие текста</h4>
-        <label class="slider"><span>Размытие</span><input type="range" data-k="blur" min="0" max="40"><output></output></label>
-        <h4>Плашка под текстом</h4>
-        <div class="row seg" data-k="plate"><button data-v="false">Нет</button><button data-v="true">Есть</button></div>
-        <div class="when-plate">
-          <div class="row swatches" data-swatch="plateColor"></div>
-          <label class="slider"><span>Прозрачность</span><input type="range" data-k="plateOpacity" data-div="100" min="5" max="100"><output></output></label>
-          <label class="slider"><span>Скругление</span><input type="range" data-k="plateRadius" min="0" max="100"><output></output></label>
-          <label class="slider"><span>Отступы</span><input type="range" data-k="platePad" min="6" max="90"><output></output></label>
-          <label class="slider"><span>Матовое стекло</span><input type="range" data-k="plateBlur" min="0" max="40"><output></output></label>
+        <div data-stab="shadow">
+          <div class="shadowPresets">
+            <button data-shadow="none"><b class="sp0">Аа</b>Нет</button>
+            <button data-shadow="soft"><b class="sp1">Аа</b>Мягкая</button>
+            <button data-shadow="hard"><b class="sp2">Аа</b>Жёсткая</button>
+            <button data-shadow="drop"><b class="sp3">Аа</b>Снизу</button>
+            <button data-shadow="glow"><b class="sp4">Аа</b>Свечение</button>
+            <button data-shadow="outline"><b class="sp5">Аа</b>Контур</button>
+          </div>
+          <div class="padRow">
+            <div id="shadowPad"><i id="shadowKnob"></i></div>
+            <div class="padSide">
+              <p class="lbl">Направление и расстояние — тяните точку</p>
+              <b id="padVal">0, 0</b>
+              <label class="slider small"><span>Размытие</span><input type="range" data-k="shadow" min="0" max="80"><output></output></label>
+              <label class="slider small"><span>Прозрачность</span><input type="range" data-k="shadowOpacity" data-div="100" min="0" max="100"><output></output></label>
+            </div>
+          </div>
+          <div class="row swatches" data-swatch="shadowColor"><span class="lbl">Цвет тени</span></div>
         </div>
+        <div data-stab="plate" hidden>
+          <div class="row seg" data-k="plate"><button data-v="false">Без плашки</button><button data-v="true">С плашкой</button></div>
+          <div class="when-plate">
+            <div class="row swatches" data-swatch="plateColor"><span class="lbl">Цвет</span></div>
+            <label class="slider"><span>Прозрачность</span><input type="range" data-k="plateOpacity" data-div="100" min="0" max="100"><output></output></label>
+            <label class="slider"><span>Скругление</span><input type="range" data-k="plateRadius" min="0" max="100"><output></output></label>
+            <label class="slider"><span>Отступы</span><input type="range" data-k="platePad" min="6" max="90"><output></output></label>
+            <label class="slider"><span>Обводка</span><input type="range" data-k="plateStroke" min="0" max="12"><output></output></label>
+            <div class="row swatches" data-swatch="plateStrokeColor"><span class="lbl">Цвет обводки</span></div>
+            <label class="slider"><span>Матовое стекло</span><input type="range" data-k="plateBlur" min="0" max="40"><output></output></label>
+          </div>
+        </div>
+        <div data-stab="blur" hidden>
+          <label class="slider"><span>Размытие текста</span><input type="range" data-k="blur" min="0" max="40"><output></output></label>
+        </div>
+      </div>
+      <!-- Фигуры -->
+      <div data-sheet="shapes">
+        <div class="shapeGrid">
+          <button data-addshape="rect"><i class="s-rect"></i>Прямоугольник</button>
+          <button data-addshape="round"><i class="s-round"></i>Скруглённый</button>
+          <button data-addshape="pill"><i class="s-pill"></i>Кнопка</button>
+          <button data-addshape="outline"><i class="s-outline"></i>Контур-кнопка</button>
+          <button data-addshape="frame"><i class="s-frame"></i>Рамка</button>
+          <button data-addshape="circle"><i class="s-circle"></i>Круг</button>
+          <button data-addshape="ring"><i class="s-ring"></i>Овал-обводка</button>
+          <button data-addshape="line"><i class="s-line"></i>Линия</button>
+        </div>
+        <p class="hint">Фигуру можно растягивать за любую сторону. Подложка под текст, кнопка «читать →», линия-прогресс, рамка для фото</p>
+      </div>
+      <!-- Фигура: настройки -->
+      <div data-sheet="shape">
+        <div class="row seg" id="shFillOn"><button data-v="on" class="on">С заливкой</button><button data-v="off">Без заливки</button></div>
+        <div class="row swatches" data-swatch="shFill"><span class="lbl">Заливка</span></div>
+        <label class="slider"><span>Обводка</span><input type="range" id="shStrokeW" min="0" max="20" value="0"><output id="shStrokeWOut">0</output></label>
+        <div class="row swatches" data-swatch="shStroke"><span class="lbl">Цвет обводки</span></div>
+        <label class="slider"><span>Скругление</span><input type="range" id="shRadius" min="0" max="300" value="24"><output id="shRadiusOut">24</output></label>
+        <label class="slider"><span>Прозрачность</span><input type="range" id="shOpacity" min="5" max="100" value="100"><output id="shOpacityOut">100</output></label>
       </div>
       <!-- Размер и выравнивание -->
       <div data-sheet="align">
@@ -330,6 +373,8 @@
     <button data-tool="text"><span>Aa</span>Текст</button>
     <button data-tool="bg"><span>▨</span>Фон</button>
     <button data-tool="fx"><span>◌</span>Эффекты</button>
+    <button data-tool="shapes"><span>◧</span>Фигуры</button>
+    <button data-tool="paste"><span>📋</span>Вставить</button>
     <button data-tool="tpl"><span>▦</span>Шаблон</button>
     <button data-tool="slides"><span>❐</span>Слайды</button>
     <button data-tool="grid"><span>#</span>Сетка</button>
@@ -341,6 +386,23 @@
     <button data-tool="style"><span>✨</span>Стиль</button>
     <button data-tool="align"><span>≡</span>Размер</button>
     <button data-tool="presets"><span>★</span>Пресеты</button>
+    <button data-tool="lock"><span>🔓</span>Закрепить</button>
+    <button data-tool="dup"><span>⧉</span>Копия</button>
+    <button data-tool="del"><span>🗑</span>Удалить</button>
+    <button data-tool="done"><span>✓</span>Готово</button>
+  </div>
+  <div class="toolrow" id="imgRow">
+    <button data-tool="imgreplace"><span>🖼</span>Заменить</button>
+    <button data-tool="imgcut"><span>✂</span>Удалить фон</button>
+    <button data-tool="fx"><span>◌</span>Эффекты</button>
+    <button data-tool="lock"><span>🔓</span>Закрепить</button>
+    <button data-tool="dup"><span>⧉</span>Копия</button>
+    <button data-tool="del"><span>🗑</span>Удалить</button>
+    <button data-tool="done"><span>✓</span>Готово</button>
+  </div>
+  <div class="toolrow" id="shapeRow">
+    <button data-tool="shape"><span>●</span>Цвет</button>
+    <button data-tool="lock"><span>🔓</span>Закрепить</button>
     <button data-tool="dup"><span>⧉</span>Копия</button>
     <button data-tool="del"><span>🗑</span>Удалить</button>
     <button data-tool="done"><span>✓</span>Готово</button>
@@ -389,6 +451,7 @@
 <div id="toast" hidden></div>
 <input type="file" id="globalPhotoInput" accept="image/*" hidden>
 <input type="file" id="fontInput" multiple hidden>
+<input type="file" id="layerFileInput" accept="image/*,.png" hidden>
 
 <script src="vendor/konva.min.js"></script>
 <script src="vendor/stackblur.min.js"></script>

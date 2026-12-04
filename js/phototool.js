@@ -72,6 +72,22 @@ function setValue(k, v) {
   renderSoon();
 }
 
+// ползунок-линейка: можно тянуть пальцем
+(() => {
+  const r = $('ptRuler');
+  let active = false;
+  const setFrom = e => {
+    const b = r.getBoundingClientRect();
+    const t = Math.max(0, Math.min(1, (e.clientX - b.left) / b.width));
+    const p = T.item.params[T.param];
+    setValue(T.param, p.min + t * (p.max - p.min));
+  };
+  r.addEventListener('pointerdown', e => { if (!T.item) return; e.preventDefault(); r.setPointerCapture(e.pointerId); active = true; pushHist(); setFrom(e); });
+  r.addEventListener('pointermove', e => { if (active) setFrom(e); });
+  const end = () => { active = false; };
+  r.addEventListener('pointerup', end); r.addEventListener('pointercancel', end);
+})();
+
 // ---------- Миниатюры эффектов ----------
 function renderThumbs() {
   const box = $('ptEffects'); box.innerHTML = '';
@@ -111,7 +127,7 @@ async function setMaskMode(mode, silent) {
   if (!silent) pushHist();
   const g = T.mask.getContext('2d');
   const w = T.mask.width, h = T.mask.height;
-  if (mode === 'quick') { setDraw(true); setDrawTool('brush'); markMask(T.maskMode); return; }
+  if (mode === 'quick') { setDraw(true); setDrawTool('brush'); markMask('quick'); S.toast(T.group.cutout ? 'Кисть — добавить к объекту, ластик — убрать' : 'Рисуйте пальцем, где нужен эффект'); return; }
   if (mode === 'all') { g.clearRect(0, 0, w, h); g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); }
   else if (mode === 'none') { g.clearRect(0, 0, w, h); if (!silent) { setDraw(true); setDrawTool('brush'); S.toast('Нарисуйте пальцем, где применить эффект'); } }
   else if (mode === 'object' || mode === 'bg') {
@@ -133,6 +149,7 @@ $('ptMasks').addEventListener('click', e => { const b = e.target.closest('button
 
 function setDraw(on) {
   T.draw = on;
+  if (on) markMask('quick'); else if (T.maskMode === 'custom') markMask('');
   $('ptDraw').classList.toggle('on', on);
   document.body.classList.toggle('pt-drawing', on);
   render();
@@ -325,7 +342,7 @@ function endPointer(e) {
   if (!gesture) return;
   if (gesture.type === 'pinch') { if (pts.size === 0) gesture = null; return; }
   if (gesture.type === 'lasso' && lasso && lasso.length > 3) fillLasso(lasso);
-  if (gesture.type === 'paint' || gesture.type === 'lasso') { T.maskMode = 'custom'; markMask(''); T.changed = true; }
+  if (gesture.type === 'paint' || gesture.type === 'lasso') { T.maskMode = 'custom'; markMask('quick'); T.changed = true; }
   lasso = null; cursor = null; gesture = null;
   render();
 }

@@ -1,5 +1,5 @@
 // Офлайн-режим. Основные файлы — свежие при наличии сети; большие файлы модели — из памяти.
-const CACHE = 'studio-v11';
+const CACHE = 'studio-v12';
 const ASSETS = [
   './', './index.html', './style.css', './manifest.webmanifest',
   './js/util.js', './js/fx.js', './js/seg.js', './js/templates.js', './js/phototool.js', './js/editor.js', './js/main.js',
