@@ -1643,8 +1643,15 @@ async function serialize() {
   };
 }
 function setStatus(t) { $('saveStatus').textContent = t; }
+let savePromise = null;
 async function autosave(force) {
-  if (saving || loading || !S.$('editor').classList.contains('on') && !force) return;
+  // идёт сохранение: обычный автосейв пропускаем, а принудительный ждёт и сохраняет заново
+  if (saving) { if (!force) return; try { await savePromise; } catch (_) {} if (saving) return autosave(force); }
+  if (loading || !S.$('editor').classList.contains('on') && !force) return;
+  savePromise = doSave(force);
+  return savePromise;
+}
+async function doSave(force) {
   let sig; try { sig = signature(); } catch (_) { return; }
   if (!force && sig === lastSig) return;
   saving = true;
@@ -1656,9 +1663,14 @@ async function autosave(force) {
     renderBar();
   } catch (e) { setStatus('⚠ не сохранено'); }
   saving = false;
+  // если пока сохраняли, что-то изменилось — сохраняем ещё раз сразу
+  try { if (S.$('editor').classList.contains('on') && signature() !== lastSig) setTimeout(() => autosave(), 300); } catch (_) {}
 }
 setInterval(() => { if (!pinch && !editing) autosave(); }, 4000);
-document.addEventListener('visibilitychange', () => { if (document.hidden && S.$('editor').classList.contains('on')) autosave(); });
+// приложение свернули или закрыли — сохраняем принудительно (и текст, который сейчас печатается)
+const saveOnLeave = () => { if (!S.$('editor').classList.contains('on')) return; try { if (editing) finishEdit(); } catch (_) {} autosave(true); };
+document.addEventListener('visibilitychange', () => { if (document.hidden) saveOnLeave(); });
+window.addEventListener('pagehide', saveOnLeave);
 
 async function bufToCanvas(buf, type) {
   const img = await S.loadImage(new Blob([buf], { type }));
@@ -1672,7 +1684,11 @@ async function openProject(id) {
   try {
     const f = getFmt(full.format);
     const imgs = {};
-    for (const [k, buf] of Object.entries(full.images || {})) imgs[k] = await bufToCanvas(buf, full.v === 2 ? 'image/png' : 'image/jpeg');
+    for (const [k, buf] of Object.entries(full.images || {})) {
+      imgs[k] = await bufToCanvas(buf, full.v === 2 ? 'image/png' : 'image/jpeg');
+      // уже упакованную картинку не кодируем заново при сохранении — это долго на iPhone
+      if (full.v === 2) bufCache.set(imgs[k], Promise.resolve(buf));
+    }
     const ref = r => { if (r === 'ph') return S.photoPlaceholder(f.w, f.h); const m = /^ph:(\d+)x(\d+)$/.exec(r || ''); if (m) return S.photoPlaceholder(+m[1], +m[2]); return (r && imgs[r]) || null; };
     const list = (full.slides || []).map(o => {
       if (!o) return null;
