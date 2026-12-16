@@ -343,28 +343,183 @@ function renderShape(g) {
   if (g.getLayer() === layer) { tr.forceUpdate(); layer.batchDraw(); }
 }
 function createImageItem(c, pos, L = layer, f = fmt) {
-  const sc = pos && pos.scale || Math.min(f.w * 0.6 / c.width, f.h * 0.5 / c.height);
-  const n = new Konva.Image({ image: c, width: c.width, height: c.height, offsetX: c.width / 2, offsetY: c.height / 2,
+  const cr = validCrop(pos && pos.crop, c), bw = cr ? cr.width : c.width, bh = cr ? cr.height : c.height;
+  const sc = pos && pos.scale || Math.min(f.w * 0.6 / bw, f.h * 0.5 / bh);
+  const n = new Konva.Image({ image: c, width: bw, height: bh, offsetX: bw / 2, offsetY: bh / 2,
     x: pos ? pos.x : f.w / 2, y: pos ? pos.y : f.h / 2, scaleX: sc, scaleY: sc, rotation: pos && pos.rotation || 0, draggable: L === layer, name: 'imgItem' });
   L.add(n);
+  if (cr) n.setAttr('crop', cr);
   if (pos && pos.frame) n.setAttr('frame', pos.frame);
   applyFrame(n);
   if (L === layer) { n.on('dragstart transformstart', () => checkpoint()); n.on('transformend', () => { applyFrame(n); layer.batchDraw(); }); tr.moveToTop(); }
   return n;
 }
+// ---------- Кадр (обрезка без потери исходника) ----------
+function validCrop(cr, c) {
+  if (!cr || !c) return null;
+  const x = Math.max(0, Math.min(c.width - 1, cr.x)), y = Math.max(0, Math.min(c.height - 1, cr.y));
+  const w = Math.max(1, Math.min(c.width - x, cr.width)), h = Math.max(1, Math.min(c.height - y, cr.height));
+  if (x <= 0 && y <= 0 && w >= c.width && h >= c.height) return null;
+  return { x, y, width: w, height: h };
+}
+// применить кадр к слою: ширина на слайде сохраняется (при той же форме — и высота)
+function setImageCrop(n, cr) {
+  const c = n.image(), dispW = n.width() * n.scaleX();
+  cr = validCrop(cr, c);
+  const bw = cr ? cr.width : c.width, bh = cr ? cr.height : c.height, k = dispW / bw;
+  n.setAttr('crop', cr);
+  n.setAttrs({ width: bw, height: bh, offsetX: bw / 2, offsetY: bh / 2, scaleX: k, scaleY: k });
+  applyFrame(n);
+}
+const CROP_ASPECTS = [['tpl', 'Как в шаблоне'], ['free', 'Свободно'], ['orig', 'Оригинал'], ['1:1', '1:1'], ['4:5', '4:5'], ['3:4', '3:4'], ['9:16', '9:16'], ['16:9', '16:9'], ['3:2', '3:2']];
+const CE = { n: null, img: null, cr: null, aspect: 'tpl', tplAr: 1, box: null, ptrs: new Map(), drag: null };
+function openCropEditor(n, afterReplace) {
+  const img = n.image();
+  if (img.__placeholder) { S.toast('Сначала поставьте своё фото — «Заменить»'); return; }
+  CE.n = n; CE.img = img;
+  const cur = n.getAttr('crop') || { x: 0, y: 0, width: img.width, height: img.height };
+  CE.cr = Object.assign({}, cur);
+  CE.tplAr = n.width() / n.height();
+  CE.aspect = 'tpl';
+  const chips = $('cropAspects'); chips.innerHTML = '';
+  CROP_ASPECTS.forEach(([v, label]) => { const b = document.createElement('button'); b.dataset.v = v; b.textContent = label; chips.appendChild(b); });
+  S.setSeg(chips, 'tpl');
+  $('cropTitle').textContent = afterReplace ? 'Подгонка под место' : 'Кадр';
+  $('cropModal').hidden = false;
+  requestAnimationFrame(() => { layoutCrop(); drawCrop(); syncZoom(); });
+}
+function cropAr() {
+  const a = CE.aspect, img = CE.img;
+  if (a === 'tpl') return CE.tplAr;
+  if (a === 'orig') return img.width / img.height;
+  if (a === 'free') return CE.cr.width / CE.cr.height;
+  const [x, y] = a.split(':').map(Number); return x / y;
+}
+// подогнать кадр под форму: центр тот же, максимум площади в пределах фото
+function reshapeCrop(ar, keepZoom) {
+  const img = CE.img, c = CE.cr, cx = c.x + c.width / 2, cy = c.y + c.height / 2;
+  let w = keepZoom ? Math.sqrt(c.width * c.height * ar) : Math.min(img.width, img.height * ar), h = w / ar;
+  if (w > img.width) { w = img.width; h = w / ar; } if (h > img.height) { h = img.height; w = h * ar; }
+  CE.cr = clampCrop({ x: cx - w / 2, y: cy - h / 2, width: w, height: h });
+}
+function clampCrop(c) {
+  const img = CE.img;
+  c.width = Math.min(c.width, img.width); c.height = Math.min(c.height, img.height);
+  c.x = Math.max(0, Math.min(img.width - c.width, c.x)); c.y = Math.max(0, Math.min(img.height - c.height, c.y));
+  return c;
+}
+function layoutCrop() {
+  const cv = $('cropCanvas'), wrap = cv.parentElement, dpr = Math.min(2, window.devicePixelRatio || 1);
+  const W = wrap.clientWidth, H = wrap.clientHeight;
+  cv.width = W * dpr; cv.height = H * dpr; cv.style.width = W + 'px'; cv.style.height = H + 'px';
+  CE.dpr = dpr; CE.W = W; CE.H = H;
+  const ar = CE.cr.width / CE.cr.height, pad = 28, mw = W - pad * 2, mh = H - pad * 2;
+  let bw = mw, bh = bw / ar; if (bh > mh) { bh = mh; bw = bh * ar; }
+  CE.box = { x: (W - bw) / 2, y: (H - bh) / 2, w: bw, h: bh };
+}
+function drawCrop() {
+  const cv = $('cropCanvas'), g = cv.getContext('2d'), b = CE.box, c = CE.cr, s = b.w / c.width, img = CE.img;
+  g.setTransform(CE.dpr, 0, 0, CE.dpr, 0, 0);
+  g.clearRect(0, 0, CE.W, CE.H);
+  const ix = b.x - c.x * s, iy = b.y - c.y * s;
+  g.globalAlpha = 0.35; g.drawImage(img, ix, iy, img.width * s, img.height * s);
+  g.globalAlpha = 1; g.save(); g.beginPath(); g.rect(b.x, b.y, b.w, b.h); g.clip();
+  g.drawImage(img, ix, iy, img.width * s, img.height * s); g.restore();
+  g.strokeStyle = 'rgba(255,255,255,.55)'; g.lineWidth = 1;
+  for (let i = 1; i < 3; i++) { g.beginPath(); g.moveTo(b.x + b.w * i / 3, b.y); g.lineTo(b.x + b.w * i / 3, b.y + b.h); g.moveTo(b.x, b.y + b.h * i / 3); g.lineTo(b.x + b.w, b.y + b.h * i / 3); g.stroke(); }
+  g.strokeStyle = '#fff'; g.lineWidth = 2; g.strokeRect(b.x, b.y, b.w, b.h);
+  if (CE.aspect === 'free') {
+    g.lineWidth = 5; const L = 22;
+    [[b.x, b.y, 1, 1], [b.x + b.w, b.y, -1, 1], [b.x, b.y + b.h, 1, -1], [b.x + b.w, b.y + b.h, -1, -1]].forEach(([x, y, dx, dy]) => { g.beginPath(); g.moveTo(x, y + dy * L); g.lineTo(x, y); g.lineTo(x + dx * L, y); g.stroke(); });
+  }
+}
+function maxCropW() { const ar = CE.cr.width / CE.cr.height; return Math.min(CE.img.width, CE.img.height * ar); }
+function syncZoom() { const z = maxCropW() / CE.cr.width; $('cropZoom').value = Math.round(Math.log(z) / Math.log(8) * 100); $('cropZoomOut').textContent = z.toFixed(1) + '×'; }
+function zoomCrop(z) {   // z — увеличение относительно «всё фото помещается»
+  const c = CE.cr, ar = c.width / c.height, cx = c.x + c.width / 2, cy = c.y + c.height / 2;
+  const w = Math.max(20, maxCropW() / Math.max(1, z)), h = w / ar;
+  CE.cr = clampCrop({ x: cx - w / 2, y: cy - h / 2, width: w, height: h });
+  drawCrop(); syncZoom();
+}
+$('cropAspects').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  CE.aspect = b.dataset.v; S.setSeg($('cropAspects'), CE.aspect);
+  if (CE.aspect !== 'free') reshapeCrop(cropAr(), true);
+  layoutCrop(); drawCrop(); syncZoom();
+});
+$('cropZoom').addEventListener('input', () => zoomCrop(Math.pow(8, $('cropZoom').value / 100)));
+$('cropReset').addEventListener('click', () => { CE.cr = { x: 0, y: 0, width: CE.img.width, height: CE.img.height }; if (CE.aspect !== 'free' && CE.aspect !== 'orig') reshapeCrop(cropAr()); layoutCrop(); drawCrop(); syncZoom(); });
+(() => {
+  const cv = $('cropCanvas');
+  const hitCorner = (x, y) => {
+    if (CE.aspect !== 'free') return null; const b = CE.box, r = 30;
+    const cs = { tl: [b.x, b.y], tr: [b.x + b.w, b.y], bl: [b.x, b.y + b.h], br: [b.x + b.w, b.y + b.h] };
+    for (const [k, [cx, cy]] of Object.entries(cs)) if (Math.abs(x - cx) < r && Math.abs(y - cy) < r) return k;
+    return null;
+  };
+  cv.addEventListener('pointerdown', e => {
+    cv.setPointerCapture(e.pointerId);
+    const p = { x: e.offsetX, y: e.offsetY }; CE.ptrs.set(e.pointerId, p);
+    if (CE.ptrs.size === 2) { const [a, b] = [...CE.ptrs.values()]; CE.drag = { pinch: Math.hypot(a.x - b.x, a.y - b.y), w: CE.cr.width }; return; }
+    const corner = hitCorner(p.x, p.y);
+    CE.drag = { x: p.x, y: p.y, cr: Object.assign({}, CE.cr), corner, s: CE.box.w / CE.cr.width, box: Object.assign({}, CE.box) };
+  });
+  cv.addEventListener('pointermove', e => {
+    if (!CE.ptrs.has(e.pointerId) || !CE.drag) return;
+    CE.ptrs.set(e.pointerId, { x: e.offsetX, y: e.offsetY });
+    const d = CE.drag;
+    if (d.pinch && CE.ptrs.size === 2) {
+      const [a, b] = [...CE.ptrs.values()], k = Math.hypot(a.x - b.x, a.y - b.y) / d.pinch;
+      zoomCrop(maxCropW() / (d.w / k)); return;
+    }
+    if (d.pinch) return;
+    const dx = e.offsetX - d.x, dy = e.offsetY - d.y;
+    if (d.corner) {   // свободная обрезка: тянем угол рамки
+      const c = Object.assign({}, d.cr), s = d.s, img = CE.img, min = 40;
+      let x1 = c.x, y1 = c.y, x2 = c.x + c.width, y2 = c.y + c.height;
+      if (d.corner.includes('l')) x1 = Math.max(0, Math.min(x2 - min, x1 + dx / s)); else x2 = Math.min(img.width, Math.max(x1 + min, x2 + dx / s));
+      if (d.corner.includes('t')) y1 = Math.max(0, Math.min(y2 - min, y1 + dy / s)); else y2 = Math.min(img.height, Math.max(y1 + min, y2 + dy / s));
+      CE.cr = { x: x1, y: y1, width: x2 - x1, height: y2 - y1 };
+      CE.box = { x: d.box.x + (x1 - d.cr.x) * s, y: d.box.y + (y1 - d.cr.y) * s, w: (x2 - x1) * s, h: (y2 - y1) * s };
+      drawCrop(); return;
+    }
+    const s = CE.box.w / CE.cr.width;   // двигаем фото под рамкой
+    CE.cr = clampCrop(Object.assign({}, d.cr, { x: d.cr.x - dx / s, y: d.cr.y - dy / s }));
+    drawCrop();
+  });
+  const up = e => {
+    CE.ptrs.delete(e.pointerId);
+    if (CE.drag && CE.drag.corner) { layoutCrop(); drawCrop(); syncZoom(); }
+    if (CE.ptrs.size === 0) CE.drag = null;
+    else if (CE.ptrs.size === 1) { const [p] = [...CE.ptrs.values()]; CE.drag = { x: p.x, y: p.y, cr: Object.assign({}, CE.cr) }; }
+  };
+  cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+  cv.addEventListener('wheel', e => { e.preventDefault(); zoomCrop(maxCropW() / CE.cr.width * Math.exp(-e.deltaY * 0.002)); }, { passive: false });
+  window.addEventListener('resize', () => { if (!$('cropModal').hidden) { layoutCrop(); drawCrop(); } });
+})();
+$('cropCancel').addEventListener('click', () => { $('cropModal').hidden = true; CE.n = null; });
+$('cropDone').addEventListener('click', () => {
+  const n = CE.n; $('cropModal').hidden = true; if (!n) return;
+  checkpoint();
+  setImageCrop(n, CE.cr);
+  select(n); layer.batchDraw(); saveThumbSoon(); CE.n = null;
+});
+
 // Картинка рисуется как заливка прямоугольника узором: у повёрнутой картинки
 // края сглаживаются в любом браузере (Safari не сглаживает края drawImage).
 const patCache = new WeakMap();
 function smoothImageScene(ctx, shape) {
   const img = shape.image(); if (!img) return;
   const w = shape.width(), h = shape.height(), iw = img.width || img.naturalWidth, ih = img.height || img.naturalHeight;
+  const cr = shape.getAttr('crop'), sx = cr ? cr.x : 0, sy = cr ? cr.y : 0, sw = cr ? cr.width : iw, sh = cr ? cr.height : ih;
   const c = ctx._context;
   let pat = patCache.get(img);
   if (!pat) { try { pat = c.createPattern(img, 'no-repeat'); patCache.set(img, pat); } catch (_) { pat = null; } }
-  if (pat && iw && ih) {
-    if (pat.setTransform) pat.setTransform(new DOMMatrix([w / iw, 0, 0, h / ih, 0, 0]));
+  if (pat && iw && ih && pat.setTransform) {
+    const kx = w / sw, ky = h / sh;
+    pat.setTransform(new DOMMatrix([kx, 0, 0, ky, -sx * kx, -sy * ky]));
     c.fillStyle = pat; c.beginPath(); c.rect(0, 0, w, h); c.fill();
-  } else c.drawImage(img, 0, 0, w, h);
+  } else c.drawImage(img, sx, sy, sw, sh, 0, 0, w, h);
   if (shape.strokeEnabled() && shape.strokeWidth() > 0 && shape.stroke()) { ctx.beginPath(); ctx.rect(0, 0, w, h); ctx.closePath(); ctx.strokeShape(shape); }
 }
 const framedScene = smoothImageScene;
@@ -581,6 +736,7 @@ $$('.toolrow button[data-tool]').forEach(b => b.addEventListener('click', () => 
   if (t === 'paste') { pasteFromClipboard(); return; }
   if (t === 'imgcut') { runFxOn('cutout'); return; }
   if (t === 'imgreplace') { replaceImage(); return; }
+  if (t === 'imgcrop') { if (isImg()) openCropEditor(selected); return; }
   if (t === 'data') { openDataSheet(); return; }
   if (t === 'copy') { copyItem(); return; }
   if (t === 'bgdel') { removeBgPhoto(); return; }
@@ -723,7 +879,7 @@ function dupItem() {
   checkpoint();
   const s = selected; let n;
   if (isShape()) n = createShapeItem(clone(s.getAttr('sh')), { x: s.x() + 40, y: s.y() + 40, rotation: s.rotation() });
-  else n = createImageItem(s.image(), { x: s.x() + 40, y: s.y() + 40, scale: s.scaleX(), rotation: s.rotation(), frame: s.getAttr('frame') });
+  else n = createImageItem(s.image(), { x: s.x() + 40, y: s.y() + 40, scale: s.scaleX(), rotation: s.rotation(), frame: s.getAttr('frame'), crop: s.getAttr('crop') });
   select(n);
 }
 function delItem() {
@@ -1273,14 +1429,18 @@ async function replaceImage() {
   const n = selected, c0 = n.image();
   const pic = await S.pickPhoto(); if (!pic) return;
   checkpoint();
-  // обрезаем новое фото под пропорции слоя (как в рамке)
-  const ar = c0.width / c0.height, w = Math.min(pic.width, pic.height * ar), h = w / ar;
-  const k = Math.min(1, 2000 / Math.max(w, h));
-  const c = S.canvas(w * k, h * k);
-  c.getContext('2d').drawImage(pic, (pic.width - w) / 2, (pic.height - h) / 2, w, h, 0, 0, c.width, c.height);
-  const sc = n.scaleX() * c0.width / c.width;
-  n.image(c); n.setAttrs({ width: c.width, height: c.height, offsetX: c.width / 2, offsetY: c.height / 2, scaleX: sc, scaleY: sc }); applyFrame(n);
+  // фото целиком сохраняем, а в место шаблона ставим кадр по центру той же формы — потом его можно подвинуть
+  void c0;
+  const k = Math.min(1, 2400 / Math.max(pic.width, pic.height));
+  let c = pic;
+  if (k < 1 || !(pic instanceof HTMLCanvasElement)) { c = S.canvas(Math.round(pic.width * k), Math.round(pic.height * k)); c.getContext('2d').drawImage(pic, 0, 0, c.width, c.height); }
+  const ar = n.width() / n.height(), w = Math.min(c.width, c.height * ar), h = w / ar;
+  const dispW = n.width() * n.scaleX();
+  n.image(c); n.setAttr('crop', null); n.setAttrs({ width: c.width, height: c.height });
+  n.scaleX(dispW / c.width);
+  setImageCrop(n, { x: (c.width - w) / 2, y: (c.height - h) / 2, width: w, height: h });
   select(n); layer.batchDraw(); saveThumbSoon();
+  openCropEditor(n, true);
 }
 // ---------- Свой буфер: копирование объектов между проектами ----------
 const CLIP_MARK = 'studio-clip:';
@@ -1292,7 +1452,7 @@ async function copyItem() {
   if (isText()) clip = Object.assign(base, { t: 'text', st: clone(n.getAttr('st')), text: n.getAttr('textValue'), boxW: n.getAttr('boxW'), scale: n.scaleX() });
   else if (isShape()) clip = Object.assign(base, { t: 'shape', sh: clone(n.getAttr('sh')) });
   else if (n === photo) clip = Object.assign(base, { t: 'img', src: photoSrc, scale: Math.min(fmt.w * 0.8 / photoSrc.width, fmt.h * 0.8 / photoSrc.height), x: 0.5, y: 0.5, rotation: 0 });
-  else clip = Object.assign(base, { t: 'img', src: n.image(), scale: n.scaleX(), frame: n.getAttr('frame') || null });
+  else clip = Object.assign(base, { t: 'img', src: n.image(), scale: n.scaleX(), frame: n.getAttr('frame') || null, crop: n.getAttr('crop') || null });
   if (clip.t !== 'img') { try { S.ls.set('clip', clip); } catch (_) {} } else { try { localStorage.removeItem('studio.clip'); } catch (_) {} }
   try { if (navigator.clipboard && navigator.clipboard.writeText) await navigator.clipboard.writeText(CLIP_MARK + clip.id); } catch (_) {}
   S.toast('Скопировано. В другом проекте нажмите «Вставить»', 2600);
@@ -1304,7 +1464,7 @@ function pasteClip() {
   let n;
   if (clip.t === 'text') { n = createTextItem(clone(clip.st), clip.text, Object.assign(pos, { boxW: clip.boxW })); n.scale({ x: clip.scale || 1, y: clip.scale || 1 }); n.rotation(clip.rotation || 0); renderItem(n); }
   else if (clip.t === 'shape') n = createShapeItem(clone(clip.sh), pos);
-  else n = createImageItem(clip.src, Object.assign(pos, { scale: clip.scale, frame: clip.frame }));
+  else n = createImageItem(clip.src, Object.assign(pos, { scale: clip.scale, frame: clip.frame, crop: clip.crop }));
   // если вставляем в тот же слайд поверх оригинала — чуть сдвигаем
   const twin = layer.getChildren(m => m !== n && (m.hasName('textItem') || m.hasName('imgItem') || m.hasName('shapeItem'))).find(m => Math.abs(m.x() - n.x()) < 2 && Math.abs(m.y() - n.y()) < 2);
   if (twin) n.position({ x: n.x() + 40, y: n.y() + 40 });
@@ -1359,7 +1519,7 @@ function snapshot(withThumb = true) {
   layer.getChildren(isItem).forEach(n => {
     const z = n.zIndex(), lk = isLocked(n);
     if (n.hasName('textItem')) texts.push({ st: clone(n.getAttr('st')), text: n.getAttr('textValue'), boxW: n.getAttr('boxW'), x: n.x(), y: n.y(), scale: n.scaleX(), rotation: n.rotation(), z, locked: lk });
-    else if (n.hasName('imgItem')) images.push({ src: n.image(), x: n.x(), y: n.y(), scale: n.scaleX(), rotation: n.rotation(), frame: n.getAttr('frame') || null, z, locked: lk });
+    else if (n.hasName('imgItem')) images.push({ src: n.image(), x: n.x(), y: n.y(), scale: n.scaleX(), rotation: n.rotation(), frame: n.getAttr('frame') || null, crop: n.getAttr('crop') || null, z, locked: lk });
     else if (n.hasName('shapeItem')) shapes.push({ sh: clone(n.getAttr('sh')), x: n.x(), y: n.y(), rotation: n.rotation(), z, locked: lk });
   });
   return {
@@ -1389,7 +1549,7 @@ function restore(s, index) {
   all.forEach(({ t, x }) => {
     let n;
     if (t === 'shape') n = createShapeItem(x.sh, { x: x.x, y: x.y, rotation: x.rotation });
-    else if (t === 'img') { if (!x.src) return; n = createImageItem(x.src, { x: x.x, y: x.y, scale: x.scale, rotation: x.rotation, frame: x.frame }); }
+    else if (t === 'img') { if (!x.src) return; n = createImageItem(x.src, { x: x.x, y: x.y, scale: x.scale, rotation: x.rotation, frame: x.frame, crop: x.crop }); }
     else { n = createTextItem(x.st, x.text, { x: x.x, y: x.y, boxW: x.boxW }); n.scale({ x: x.scale || 1, y: x.scale || 1 }); n.rotation(x.rotation || 0); renderItem(n); }
     if (x.locked) setLocked(n, true);
   });
@@ -1611,7 +1771,7 @@ function signature() {
   return JSON.stringify({ f: fmtKey, n: numbering, name: project.name, s: slides.map((s, i) => {
     const x = i === cur ? snapshot(false) : s;
     if (!x) return null;
-    return { bg: x.bgColor, d: x.dark, dm: x.darkMode, t: x.texts, sh: x.shapes, im: (x.images || []).map(o => [cid(o.src), o.x, o.y, o.scale, o.rotation, o.z, o.locked, o.frame && o.frame.c]), p: x.photo ? { i: cid(x.photo.src), o: cid(x.photo.orig), a: x.photo.attrs, l: x.photo.locked } : null };
+    return { bg: x.bgColor, d: x.dark, dm: x.darkMode, t: x.texts, sh: x.shapes, im: (x.images || []).map(o => [cid(o.src), o.x, o.y, o.scale, o.rotation, o.z, o.locked, o.frame && o.frame.c, o.crop && [o.crop.x, o.crop.y, o.crop.width, o.crop.height].map(Math.round).join()]), p: x.photo ? { i: cid(x.photo.src), o: cid(x.photo.orig), a: x.photo.attrs, l: x.photo.locked } : null };
   }) });
 }
 const bufCache = new WeakMap();
@@ -1785,7 +1945,7 @@ S.renderTemplateThumb = (tpl, width = 260) => {
   }
   const sd = slideFromDef(d, f);
   [...sd.images.map(x => ['i', x]), ...sd.shapes.map(x => ['s', x]), ...sd.texts.map(x => ['t', x])].sort((a, b) => a[1].z - b[1].z).forEach(([k, x]) => {
-    if (k === 'i') createImageItem(x.src, { x: x.x, y: x.y, scale: 1, rotation: x.rotation, frame: x.frame }, L, f);
+    if (k === 'i') createImageItem(x.src, { x: x.x, y: x.y, scale: x.scale || 1, rotation: x.rotation, frame: x.frame, crop: x.crop }, L, f);
     else if (k === 's') createShapeItem(x.sh, { x: x.x, y: x.y, rotation: x.rotation }, L, f);
     else { const g = createTextItem(x.st, x.text, { x: x.x, y: x.y, boxW: x.boxW }, L, f); if (x.rotation) g.rotation(x.rotation); }
   });

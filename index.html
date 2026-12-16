@@ -433,6 +433,7 @@
   </div>
   <div class="toolrow" id="imgRow">
     <button data-tool="imgreplace"><span>🖼</span>Заменить</button>
+    <button data-tool="imgcrop"><span>⛶</span>Кадр</button>
     <button data-tool="imgcut"><span>✂</span>Удалить фон</button>
     <button data-tool="frame"><span>▢</span>Рамка</button>
     <button data-tool="fx"><span>◌</span>Эффекты</button>
@@ -492,6 +493,15 @@
 </div>
 
 <div id="busy" hidden><div><i></i><span></span></div></div>
+<div id="cropModal" class="cropModal" hidden>
+  <header class="cropHead"><button class="btn" id="cropCancel">Отмена</button><b id="cropTitle">Кадр</b><button class="btn primary" id="cropDone">Готово</button></header>
+  <div class="cropView"><canvas id="cropCanvas"></canvas></div>
+  <div class="cropTools">
+    <p class="cropHint">Двигайте фото пальцем, увеличивайте двумя пальцами или ползунком. В режиме «Свободно» тяните углы рамки.</p>
+    <div class="cropZoomRow"><span>Масштаб</span><input type="range" id="cropZoom" min="0" max="100" value="0"><output id="cropZoomOut">1.0×</output><button class="btn" id="cropReset">Сброс</button></div>
+    <div class="cropAspects" id="cropAspects"></div>
+  </div>
+</div>
 <div id="actSheet" class="actSheet" hidden><div class="asBox"><div class="asTitle" id="asTitle"></div><div id="asItems"></div><button class="asCancel" id="asCancel">Отмена</button></div></div>
 <div id="toast" hidden></div>
 <input type="file" id="globalPhotoInput" accept="image/*" hidden>

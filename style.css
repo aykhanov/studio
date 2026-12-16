@@ -414,3 +414,26 @@ html,body{background:#ececf0}
 .darkHead[hidden]{display:none}
 #pmList{grid-template-columns:repeat(3,minmax(0,1fr))}
 .pmThumb{width:100%}
+
+/* кадр */
+.cropModal{position:fixed;inset:0;z-index:55;background:#0b0b0c;color:#fff;display:flex;flex-direction:column;max-width:520px;margin:0 auto}
+.cropModal[hidden]{display:none}
+.cropHead{display:flex;align-items:center;justify-content:space-between;padding:calc(env(safe-area-inset-top) + 10px) 12px 8px}
+.cropHead b{font-size:17px}
+.cropHead .btn{background:#2a2a2e;color:#fff;border:0;border-radius:18px;padding:8px 14px;font-size:15px}
+.cropHead .btn.primary{background:#fff;color:#000;font-weight:600}
+.cropView{flex:1;min-height:0;position:relative;touch-action:none}
+.cropView canvas{position:absolute;inset:0;touch-action:none}
+.cropTools{padding:8px 12px calc(env(safe-area-inset-bottom) + 12px)}
+.cropHint{font-size:12px;color:#9a9aa0;margin:0 0 8px}
+.cropZoomRow{display:flex;align-items:center;gap:10px;font-size:14px;margin-bottom:10px}
+.cropZoomRow input{flex:1}
+.cropZoomRow output{min-width:40px;text-align:right}
+.cropZoomRow .btn{background:#2a2a2e;color:#fff;border:0;border-radius:14px;padding:6px 12px}
+.cropAspects{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none}
+.cropAspects::-webkit-scrollbar{display:none}
+.cropAspects button{flex:0 0 auto;border:0;border-radius:16px;padding:8px 12px;background:#2a2a2e;color:#fff;font-size:14px;white-space:nowrap}
+.cropAspects button.on{background:#fff;color:#000;font-weight:600}
+.cropHead .btn{flex:none;width:auto;min-width:0;margin:0}
+.cropHead b{flex:1;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 8px}
+.cropZoomRow .btn{flex:none;width:auto;margin:0}
