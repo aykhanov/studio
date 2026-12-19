@@ -507,19 +507,30 @@ $('cropDone').addEventListener('click', () => {
 
 // Картинка рисуется как заливка прямоугольника узором: у повёрнутой картинки
 // края сглаживаются в любом браузере (Safari не сглаживает края drawImage).
-const patCache = new WeakMap();
+const patCache = new WeakMap();   // img → { ctx, pat } — узор создаём для того холста, на котором рисуем
+let patternsOk = true;            // если браузер не принял узор хоть раз — дальше рисуем по-простому
 function smoothImageScene(ctx, shape) {
   const img = shape.image(); if (!img) return;
   const w = shape.width(), h = shape.height(), iw = img.width || img.naturalWidth, ih = img.height || img.naturalHeight;
+  if (!iw || !ih) return;
   const cr = shape.getAttr('crop'), sx = cr ? cr.x : 0, sy = cr ? cr.y : 0, sw = cr ? cr.width : iw, sh = cr ? cr.height : ih;
   const c = ctx._context;
-  let pat = patCache.get(img);
-  if (!pat) { try { pat = c.createPattern(img, 'no-repeat'); patCache.set(img, pat); } catch (_) { pat = null; } }
-  if (pat && iw && ih && pat.setTransform) {
-    const kx = w / sw, ky = h / sh;
-    pat.setTransform(new DOMMatrix([kx, 0, 0, ky, -sx * kx, -sy * ky]));
-    c.fillStyle = pat; c.beginPath(); c.rect(0, 0, w, h); c.fill();
-  } else c.drawImage(img, sx, sy, sw, sh, 0, 0, w, h);
+  let drawn = false;
+  if (patternsOk && typeof DOMMatrix === 'function') {
+    try {
+      let e = patCache.get(img), pat = e && e.ctx === c ? e.pat : null;
+      if (!pat) { pat = c.createPattern(img, 'no-repeat'); if (pat) patCache.set(img, { ctx: c, pat }); }
+      if (pat && pat.setTransform) {
+        const kx = w / sw, ky = h / sh;
+        pat.setTransform(new DOMMatrix([kx, 0, 0, ky, -sx * kx, -sy * ky]));
+        c.fillStyle = 'rgba(0,0,0,0)';
+        c.fillStyle = pat;
+        if (c.fillStyle === pat || (c.fillStyle && typeof c.fillStyle === 'object')) { c.beginPath(); c.rect(0, 0, w, h); c.fill(); drawn = true; }
+        else patternsOk = false;
+      }
+    } catch (_) { patternsOk = false; }
+  }
+  if (!drawn) c.drawImage(img, sx, sy, sw, sh, 0, 0, w, h);
   if (shape.strokeEnabled() && shape.strokeWidth() > 0 && shape.stroke()) { ctx.beginPath(); ctx.rect(0, 0, w, h); ctx.closePath(); ctx.strokeShape(shape); }
 }
 const framedScene = smoothImageScene;
@@ -1431,9 +1442,7 @@ async function replaceImage() {
   checkpoint();
   // фото целиком сохраняем, а в место шаблона ставим кадр по центру той же формы — потом его можно подвинуть
   void c0;
-  const k = Math.min(1, 2400 / Math.max(pic.width, pic.height));
-  let c = pic;
-  if (k < 1 || !(pic instanceof HTMLCanvasElement)) { c = S.canvas(Math.round(pic.width * k), Math.round(pic.height * k)); c.getContext('2d').drawImage(pic, 0, 0, c.width, c.height); }
+  const c = pic;   // уже уменьшено до 2400 px при выборе
   const ar = n.width() / n.height(), w = Math.min(c.width, c.height * ar), h = w / ar;
   const dispW = n.width() * n.scaleX();
   n.image(c); n.setAttr('crop', null); n.setAttrs({ width: c.width, height: c.height });

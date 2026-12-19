@@ -3,7 +3,7 @@
 window.S = window.S || {};
 (() => {
 const S = window.S;
-S.VERSION = '1.8';
+S.VERSION = '1.8.1';
 S.$ = id => document.getElementById(id);
 S.$$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
 S.clone = o => JSON.parse(JSON.stringify(o));
@@ -69,7 +69,7 @@ S.pickPhoto = () => new Promise(res => {
   inp.onchange = async () => {
     const f = inp.files[0];
     if (!f) return res(null);
-    try { const img = await S.loadImage(f); res(S.scaled(img, 3000)); }
+    try { const img = await S.loadImage(f); res(S.scaled(img, 2400)); img.src = ''; }
     catch (e) { alert(e.message); res(null); }
   };
   inp.click();
