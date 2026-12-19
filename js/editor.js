@@ -505,16 +505,48 @@ $('cropDone').addEventListener('click', () => {
   select(n); layer.batchDraw(); saveThumbSoon(); CE.n = null;
 });
 
-// Картинка рисуется как заливка прямоугольника узором: у повёрнутой картинки
-// края сглаживаются в любом браузере (Safari не сглаживает края drawImage).
+// Повёрнутые картинки: копия с прозрачной каймой — край сглаживается фильтрацией
+// (Safari сам не сглаживает край повёрнутого drawImage).
+const IMG_PAD = 2, IMG_PAD_MAX = 2048;
+const padCache = new WeakMap();   // img → { key, c, inW, inH }
+// pad — ширина прозрачной каймы в пикселях копии: на экране она должна быть не уже ~2 точек
+function paddedCopy(img, sx, sy, sw, sh, devPerSrc) {
+  // копия примерно в экранном размере (шаг масштаба ×1.41), иначе переход «фото → прозрачно» получается резким
+  const q = Math.pow(Math.SQRT2, Math.ceil(Math.log(Math.max(1e-3, devPerSrc)) / Math.log(Math.SQRT2)));
+  const k = Math.min(1, q, IMG_PAD_MAX / Math.max(sw, sh)), inW = Math.max(1, Math.round(sw * k)), inH = Math.max(1, Math.round(sh * k));
+  const pad = IMG_PAD;
+  const key = [sx, sy, sw, sh, inW, inH].map(Math.round).join();
+  try {
+    const c = document.createElement('canvas'); c.width = inW + pad * 2; c.height = inH + pad * 2;
+    const cx = c.getContext('2d'); if (!cx) return null;
+    cx.imageSmoothingQuality = 'high';
+    cx.drawImage(img, sx, sy, sw, sh, pad, pad, inW, inH);
+    const r = { key, c, inW, inH, pad }; padCache.set(img, r); return r;
+  } catch (_) { return null; }
+}
+function finishImage(ctx, shape, w, h) {
+  if (shape.strokeEnabled() && shape.strokeWidth() > 0 && shape.stroke()) { ctx.beginPath(); ctx.rect(0, 0, w, h); ctx.closePath(); ctx.strokeShape(shape); }
+}
 // Картинка: обычный drawImage (узоры на iPhone рисуют пусто), рамка — поверх края фото
 function smoothImageScene(ctx, shape) {
   const img = shape.image(); if (!img) return;
   const w = shape.width(), h = shape.height(), iw = img.width || img.naturalWidth, ih = img.height || img.naturalHeight;
   if (!iw || !ih) return;
   const cr0 = shape.getAttr('cropBox'), cr = cr0 && cr0.width > 1 && cr0.height > 1 ? cr0 : null, sx = cr ? cr.x : 0, sy = cr ? cr.y : 0, sw = cr ? cr.width : iw, sh = cr ? cr.height : ih;
-  ctx._context.drawImage(img, sx, sy, sw, sh, 0, 0, w, h);
-  if (shape.strokeEnabled() && shape.strokeWidth() > 0 && shape.stroke()) { ctx.beginPath(); ctx.rect(0, 0, w, h); ctx.closePath(); ctx.strokeShape(shape); }
+  const g = ctx._context;
+  // повёрнутую картинку рисуем через копию с прозрачной каймой: край сглаживается и в Safari
+  const rot = ((shape.getAbsoluteRotation ? shape.getAbsoluteRotation() : shape.rotation()) % 90 + 90) % 90;
+  if (rot > 0.01 && rot < 89.99) {
+    const m = g.getTransform ? g.getTransform() : null, devPerLocal = m ? Math.hypot(m.a, m.b) : 1;
+    const pc = paddedCopy(img, sx, sy, sw, sh, devPerLocal * w / sw);
+    if (pc) {
+      const u = w / pc.inW, v = h / pc.inH;
+      g.drawImage(pc.c, -pc.pad * u, -pc.pad * v, pc.c.width * u, pc.c.height * v);
+      return finishImage(ctx, shape, w, h);
+    }
+  }
+  g.drawImage(img, sx, sy, sw, sh, 0, 0, w, h);
+  finishImage(ctx, shape, w, h);
 }
 const framedScene = smoothImageScene;
 // рамка фото: часть самого слоя, двигается и поворачивается вместе с фото
