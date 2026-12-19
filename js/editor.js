@@ -348,7 +348,7 @@ function createImageItem(c, pos, L = layer, f = fmt) {
   const n = new Konva.Image({ image: c, width: bw, height: bh, offsetX: bw / 2, offsetY: bh / 2,
     x: pos ? pos.x : f.w / 2, y: pos ? pos.y : f.h / 2, scaleX: sc, scaleY: sc, rotation: pos && pos.rotation || 0, draggable: L === layer, name: 'imgItem' });
   L.add(n);
-  if (cr) n.setAttr('crop', cr);
+  if (cr) n.setAttr('cropBox', cr);
   if (pos && pos.frame) n.setAttr('frame', pos.frame);
   applyFrame(n);
   if (L === layer) { n.on('dragstart transformstart', () => checkpoint()); n.on('transformend', () => { applyFrame(n); layer.batchDraw(); }); tr.moveToTop(); }
@@ -356,7 +356,7 @@ function createImageItem(c, pos, L = layer, f = fmt) {
 }
 // ---------- Кадр (обрезка без потери исходника) ----------
 function validCrop(cr, c) {
-  if (!cr || !c) return null;
+  if (!cr || !c || !(cr.width > 1) || !(cr.height > 1)) return null;   // «нулевой» кадр из 1.8 = без кадра
   const x = Math.max(0, Math.min(c.width - 1, cr.x)), y = Math.max(0, Math.min(c.height - 1, cr.y));
   const w = Math.max(1, Math.min(c.width - x, cr.width)), h = Math.max(1, Math.min(c.height - y, cr.height));
   if (x <= 0 && y <= 0 && w >= c.width && h >= c.height) return null;
@@ -367,7 +367,7 @@ function setImageCrop(n, cr) {
   const c = n.image(), dispW = n.width() * n.scaleX();
   cr = validCrop(cr, c);
   const bw = cr ? cr.width : c.width, bh = cr ? cr.height : c.height, k = dispW / bw;
-  n.setAttr('crop', cr);
+  n.setAttr('cropBox', cr);
   n.setAttrs({ width: bw, height: bh, offsetX: bw / 2, offsetY: bh / 2, scaleX: k, scaleY: k });
   applyFrame(n);
 }
@@ -377,7 +377,7 @@ function openCropEditor(n, afterReplace) {
   const img = n.image();
   if (img.__placeholder) { S.toast('Сначала поставьте своё фото — «Заменить»'); return; }
   CE.n = n; CE.img = img;
-  const cur = n.getAttr('crop') || { x: 0, y: 0, width: img.width, height: img.height };
+  const cur = n.getAttr('cropBox') || { x: 0, y: 0, width: img.width, height: img.height };
   CE.cr = Object.assign({}, cur);
   CE.tplAr = n.width() / n.height();
   CE.aspect = 'tpl';
@@ -512,7 +512,7 @@ function smoothImageScene(ctx, shape) {
   const img = shape.image(); if (!img) return;
   const w = shape.width(), h = shape.height(), iw = img.width || img.naturalWidth, ih = img.height || img.naturalHeight;
   if (!iw || !ih) return;
-  const cr = shape.getAttr('crop'), sx = cr ? cr.x : 0, sy = cr ? cr.y : 0, sw = cr ? cr.width : iw, sh = cr ? cr.height : ih;
+  const cr0 = shape.getAttr('cropBox'), cr = cr0 && cr0.width > 1 && cr0.height > 1 ? cr0 : null, sx = cr ? cr.x : 0, sy = cr ? cr.y : 0, sw = cr ? cr.width : iw, sh = cr ? cr.height : ih;
   ctx._context.drawImage(img, sx, sy, sw, sh, 0, 0, w, h);
   if (shape.strokeEnabled() && shape.strokeWidth() > 0 && shape.stroke()) { ctx.beginPath(); ctx.rect(0, 0, w, h); ctx.closePath(); ctx.strokeShape(shape); }
 }
@@ -873,7 +873,7 @@ function dupItem() {
   checkpoint();
   const s = selected; let n;
   if (isShape()) n = createShapeItem(clone(s.getAttr('sh')), { x: s.x() + 40, y: s.y() + 40, rotation: s.rotation() });
-  else n = createImageItem(s.image(), { x: s.x() + 40, y: s.y() + 40, scale: s.scaleX(), rotation: s.rotation(), frame: s.getAttr('frame'), crop: s.getAttr('crop') });
+  else n = createImageItem(s.image(), { x: s.x() + 40, y: s.y() + 40, scale: s.scaleX(), rotation: s.rotation(), frame: s.getAttr('frame'), crop: s.getAttr('cropBox') });
   select(n);
 }
 function delItem() {
@@ -1428,7 +1428,7 @@ async function replaceImage() {
   const c = pic;   // уже уменьшено до 2400 px при выборе
   const ar = n.width() / n.height(), w = Math.min(c.width, c.height * ar), h = w / ar;
   const dispW = n.width() * n.scaleX();
-  n.image(c); n.setAttr('crop', null); n.setAttrs({ width: c.width, height: c.height });
+  n.image(c); n.setAttr('cropBox', null); n.setAttrs({ width: c.width, height: c.height });
   n.scaleX(dispW / c.width);
   setImageCrop(n, { x: (c.width - w) / 2, y: (c.height - h) / 2, width: w, height: h });
   select(n); layer.batchDraw(); saveThumbSoon();
@@ -1444,7 +1444,7 @@ async function copyItem() {
   if (isText()) clip = Object.assign(base, { t: 'text', st: clone(n.getAttr('st')), text: n.getAttr('textValue'), boxW: n.getAttr('boxW'), scale: n.scaleX() });
   else if (isShape()) clip = Object.assign(base, { t: 'shape', sh: clone(n.getAttr('sh')) });
   else if (n === photo) clip = Object.assign(base, { t: 'img', src: photoSrc, scale: Math.min(fmt.w * 0.8 / photoSrc.width, fmt.h * 0.8 / photoSrc.height), x: 0.5, y: 0.5, rotation: 0 });
-  else clip = Object.assign(base, { t: 'img', src: n.image(), scale: n.scaleX(), frame: n.getAttr('frame') || null, crop: n.getAttr('crop') || null });
+  else clip = Object.assign(base, { t: 'img', src: n.image(), scale: n.scaleX(), frame: n.getAttr('frame') || null, crop: n.getAttr('cropBox') || null });
   if (clip.t !== 'img') { try { S.ls.set('clip', clip); } catch (_) {} } else { try { localStorage.removeItem('studio.clip'); } catch (_) {} }
   try { if (navigator.clipboard && navigator.clipboard.writeText) await navigator.clipboard.writeText(CLIP_MARK + clip.id); } catch (_) {}
   S.toast('Скопировано. В другом проекте нажмите «Вставить»', 2600);
@@ -1511,7 +1511,7 @@ function snapshot(withThumb = true) {
   layer.getChildren(isItem).forEach(n => {
     const z = n.zIndex(), lk = isLocked(n);
     if (n.hasName('textItem')) texts.push({ st: clone(n.getAttr('st')), text: n.getAttr('textValue'), boxW: n.getAttr('boxW'), x: n.x(), y: n.y(), scale: n.scaleX(), rotation: n.rotation(), z, locked: lk });
-    else if (n.hasName('imgItem')) images.push({ src: n.image(), x: n.x(), y: n.y(), scale: n.scaleX(), rotation: n.rotation(), frame: n.getAttr('frame') || null, crop: n.getAttr('crop') || null, z, locked: lk });
+    else if (n.hasName('imgItem')) images.push({ src: n.image(), x: n.x(), y: n.y(), scale: n.scaleX(), rotation: n.rotation(), frame: n.getAttr('frame') || null, crop: n.getAttr('cropBox') || null, z, locked: lk });
     else if (n.hasName('shapeItem')) shapes.push({ sh: clone(n.getAttr('sh')), x: n.x(), y: n.y(), rotation: n.rotation(), z, locked: lk });
   });
   return {

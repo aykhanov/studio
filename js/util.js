@@ -3,7 +3,7 @@
 window.S = window.S || {};
 (() => {
 const S = window.S;
-S.VERSION = '1.8.2';
+S.VERSION = '1.8.4';
 S.$ = id => document.getElementById(id);
 S.$$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
 S.clone = o => JSON.parse(JSON.stringify(o));
@@ -46,7 +46,8 @@ S.setSeg = (el, v) => S.$$('button[data-v]', el).forEach(x => x.classList.toggle
 S.loadImage = blob => new Promise((res, rej) => {
   const url = URL.createObjectURL(blob);
   const img = new Image();
-  img.onload = () => { URL.revokeObjectURL(url); res(img); };
+  // дожидаемся полной расшифровки фото, и только потом освобождаем ссылку (иначе Safari может нарисовать пусто)
+  img.onload = async () => { try { if (img.decode) await img.decode(); } catch (_) {} res(img); setTimeout(() => URL.revokeObjectURL(url), 30000); };
   img.onerror = () => { URL.revokeObjectURL(url); rej(new Error('Не удалось открыть фото')); };
   img.src = url;
 });
@@ -69,7 +70,7 @@ S.pickPhoto = () => new Promise(res => {
   inp.onchange = async () => {
     const f = inp.files[0];
     if (!f) return res(null);
-    try { const img = await S.loadImage(f); res(S.scaled(img, 2400)); img.src = ''; }
+    try { const img = await S.loadImage(f); res(S.scaled(img, 2400)); }
     catch (e) { alert(e.message); res(null); }
   };
   inp.click();
