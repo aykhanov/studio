@@ -507,30 +507,13 @@ $('cropDone').addEventListener('click', () => {
 
 // Картинка рисуется как заливка прямоугольника узором: у повёрнутой картинки
 // края сглаживаются в любом браузере (Safari не сглаживает края drawImage).
-const patCache = new WeakMap();   // img → { ctx, pat } — узор создаём для того холста, на котором рисуем
-let patternsOk = true;            // если браузер не принял узор хоть раз — дальше рисуем по-простому
+// Картинка: обычный drawImage (узоры на iPhone рисуют пусто), рамка — поверх края фото
 function smoothImageScene(ctx, shape) {
   const img = shape.image(); if (!img) return;
   const w = shape.width(), h = shape.height(), iw = img.width || img.naturalWidth, ih = img.height || img.naturalHeight;
   if (!iw || !ih) return;
   const cr = shape.getAttr('crop'), sx = cr ? cr.x : 0, sy = cr ? cr.y : 0, sw = cr ? cr.width : iw, sh = cr ? cr.height : ih;
-  const c = ctx._context;
-  let drawn = false;
-  if (patternsOk && typeof DOMMatrix === 'function') {
-    try {
-      let e = patCache.get(img), pat = e && e.ctx === c ? e.pat : null;
-      if (!pat) { pat = c.createPattern(img, 'no-repeat'); if (pat) patCache.set(img, { ctx: c, pat }); }
-      if (pat && pat.setTransform) {
-        const kx = w / sw, ky = h / sh;
-        pat.setTransform(new DOMMatrix([kx, 0, 0, ky, -sx * kx, -sy * ky]));
-        c.fillStyle = 'rgba(0,0,0,0)';
-        c.fillStyle = pat;
-        if (c.fillStyle === pat || (c.fillStyle && typeof c.fillStyle === 'object')) { c.beginPath(); c.rect(0, 0, w, h); c.fill(); drawn = true; }
-        else patternsOk = false;
-      }
-    } catch (_) { patternsOk = false; }
-  }
-  if (!drawn) c.drawImage(img, sx, sy, sw, sh, 0, 0, w, h);
+  ctx._context.drawImage(img, sx, sy, sw, sh, 0, 0, w, h);
   if (shape.strokeEnabled() && shape.strokeWidth() > 0 && shape.stroke()) { ctx.beginPath(); ctx.rect(0, 0, w, h); ctx.closePath(); ctx.strokeShape(shape); }
 }
 const framedScene = smoothImageScene;
