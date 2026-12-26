@@ -777,7 +777,7 @@ $$('.toolrow button[data-tool]').forEach(b => b.addEventListener('click', () => 
     if (!isImg()) return;
     checkpoint();
     const fr = selected.getAttr('frame'), opts = [null, { c: '#ffffff', w: 22 }, { c: '#f7f2e8', w: 22 }, { c: '#111111', w: 14 }];
-    const i = opts.findIndex(o => (o && o.c) === (fr && fr.c));
+    const i = opts.findIndex(o => (o ? o.c : null) === (fr ? fr.c : null));
     const nx = opts[(i + 1) % opts.length];
     selected.setAttr('frame', nx); applyFrame(selected); layer.batchDraw(); saveThumbSoon();
     S.toast(nx ? 'Рамка' : 'Без рамки');
@@ -1470,6 +1470,41 @@ async function replaceImage() {
 const CLIP_MARK = 'studio-clip:';
 let clip = null;
 try { const c = S.ls.get('clip', null); if (c && c.t !== 'img') clip = c; } catch (_) {}
+// объект отдельной картинкой на прозрачном фоне (для вставки в другие приложения)
+function renderItemCanvas(n) {
+  const c = inSlideView(() => {
+    const r = n.getClientRect(), m = 40, w = r.width + m * 2, h = r.height + m * 2;
+    return n.toCanvas({ x: r.x - m, y: r.y - m, width: w, height: h, pixelRatio: Math.min(2, 2600 / Math.max(w, h)) });
+  });
+  layer.batchDraw();
+  // убираем пустые прозрачные поля
+  const W = c.width, H = c.height, d = c.getContext('2d').getImageData(0, 0, W, H).data;
+  let x1 = W, y1 = H, x2 = -1, y2 = -1;
+  for (let y = 0, i = 3; y < H; y++) for (let x = 0; x < W; x++, i += 4) if (d[i] > 3) { if (x < x1) x1 = x; if (x > x2) x2 = x; if (y < y1) y1 = y; if (y > y2) y2 = y; }
+  if (x2 < 0) return c;
+  const out = S.canvas(x2 - x1 + 1, y2 - y1 + 1);
+  out.getContext('2d').drawImage(c, -x1, -y1);
+  return out;
+}
+// «отпечаток» картинки: по нему узнаём при вставке, что в буфере лежит именно наш объект
+function clipPrint(src) {
+  // уменьшаем ступенями: холст и загруженная картинка должны давать одинаковый результат
+  const step = (from, w, h) => { const t = S.canvas(w, h), g = t.getContext('2d'); g.fillStyle = '#808080'; g.fillRect(0, 0, w, h); g.drawImage(from, 0, 0, w, h); return t; };
+  let c = step(src, src.width, src.height), w = src.width, h = src.height;
+  while (w > 16 || h > 16) { w = Math.max(8, w >> 1); h = Math.max(8, h >> 1); c = step(c, w, h); }
+  const d = step(c, 8, 8).getContext('2d').getImageData(0, 0, 8, 8).data, px = [];
+  for (let i = 0; i < d.length; i += 4) px.push(d[i], d[i + 1], d[i + 2]);
+  return { w: src.width, h: src.height, px };
+}
+async function isOwnClip(blob) {
+  if (!clip || !clip.print) return false;
+  try {
+    const p = clipPrint(await S.loadImage(blob)), q = clip.print;
+    if (Math.abs(p.w / p.h - q.w / q.h) > 0.02 * q.w / q.h) return false;
+    const diff = p.px.reduce((a, v, i) => a + Math.abs(v - q.px[i]), 0) / p.px.length;
+    return diff < 8;
+  } catch (_) { return false; }
+}
 async function copyItem() {
   if (!selected) { S.toast('Сначала выберите объект'); return; }
   const n = selected, base = { x: n.x() / fmt.w, y: n.y() / fmt.h, rotation: n.rotation(), id: Date.now().toString(36) };
@@ -1477,9 +1512,19 @@ async function copyItem() {
   else if (isShape()) clip = Object.assign(base, { t: 'shape', sh: clone(n.getAttr('sh')) });
   else if (n === photo) clip = Object.assign(base, { t: 'img', src: photoSrc, scale: Math.min(fmt.w * 0.8 / photoSrc.width, fmt.h * 0.8 / photoSrc.height), x: 0.5, y: 0.5, rotation: 0 });
   else clip = Object.assign(base, { t: 'img', src: n.image(), scale: n.scaleX(), frame: n.getAttr('frame') || null, crop: n.getAttr('cropBox') || null });
+  // в системный буфер — сама картинка; запись начинаем сразу по нажатию, иначе iPhone её не разрешит
+  let write = null;
+  try {
+    const c = renderItemCanvas(n);
+    clip.print = clipPrint(c);
+    if (navigator.clipboard && navigator.clipboard.write && window.ClipboardItem) write = navigator.clipboard.write([new ClipboardItem({ 'image/png': S.toBlob(c, 'image/png') })]);
+  } catch (_) {}
   if (clip.t !== 'img') { try { S.ls.set('clip', clip); } catch (_) {} } else { try { localStorage.removeItem('studio.clip'); } catch (_) {} }
+  let ok = false;
+  if (write) { try { await write; ok = true; } catch (_) {} }
+  if (ok) { S.toast('Скопировано. Можно вставить в другой проект или в другое приложение', 2800); return; }
   try { if (navigator.clipboard && navigator.clipboard.writeText) await navigator.clipboard.writeText(CLIP_MARK + clip.id); } catch (_) {}
-  S.toast('Скопировано. В другом проекте нажмите «Вставить»', 2600);
+  S.toast('Скопировано только для проектов: доступа к буферу телефона нет', 3200);
 }
 function pasteClip() {
   if (!clip) return false;
@@ -1506,7 +1551,7 @@ async function pasteFromClipboard() {
           if (txt.startsWith(CLIP_MARK)) { pasteClip(); return; }
         }
         const type = it.types.find(t => t.startsWith('image/'));
-        if (type) { await addImageBlob(await it.getType(type)); return; }
+        if (type) { const b = await it.getType(type); if (await isOwnClip(b)) pasteClip(); else await addImageBlob(b); return; }
       }
     }
     if (pasteClip()) return;
@@ -1526,7 +1571,7 @@ document.addEventListener('paste', e => {
   const txt = e.clipboardData && e.clipboardData.getData('text/plain') || '';
   if (clip && txt.startsWith(CLIP_MARK)) { e.preventDefault(); pasteClip(); return; }
   const f = [...(e.clipboardData && e.clipboardData.files || [])].find(x => x.type.startsWith('image/'));
-  if (f) { e.preventDefault(); addImageBlob(f); }
+  if (f) { e.preventDefault(); isOwnClip(f).then(own => own ? pasteClip() : addImageBlob(f)); }
 });
 
 // ---------- Фон ----------
